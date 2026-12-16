@@ -119,7 +119,10 @@ class PiSession implements HarnessSession {
     await this.#compacting;
     if (
       this.#agent &&
-      (this.#extensionsChanged() || this.#picked !== this.#built || this.#told() !== this.#builtLanguage)
+      (this.#tools?.provisional ||
+        this.#extensionsChanged() ||
+        this.#picked !== this.#built ||
+        this.#told() !== this.#builtLanguage)
     ) {
       await this.#rebuild();
     }
@@ -246,6 +249,10 @@ class PiSession implements HarnessSession {
     this.#agent = null;
     await this.#added?.close().catch(() => undefined);
     this.#added = null;
+    if (this.#tools?.provisional) {
+      await this.#tools.close().catch(() => undefined);
+      this.#tools = null;
+    }
   }
 
   async #ensureAgent(): Promise<Agent> {

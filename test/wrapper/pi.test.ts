@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import type { AlwaysContext } from '../../wrapper/always.ts';
+import { DEFAULT_POLICY } from '../../wrapper/control/policy.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
 import { languageInstruction } from '../../wrapper/instructions.ts';
 import { connectAddedServers } from '../../wrapper/pi/added.ts';
@@ -36,7 +37,7 @@ import { toToolResult } from '../../wrapper/pi/tools.ts';
 import { placeShippedSkills } from '../../wrapper/shipped-skills.ts';
 import { Store } from '../../wrapper/store.ts';
 import { ja } from '../../wrapper/words/index.ts';
-import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import { clientHeaders, CUA_TOOLS, eventsOf, fakeDriver, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 let current: Setup | null = null;
 afterEach(async () => {
@@ -82,6 +83,7 @@ function start(
     noted?: string[];
     second?: boolean;
     always?: AlwaysContext;
+    control?: NonNullable<Parameters<typeof setup>[1]>['control'];
   } = {},
 ): PiSetup {
   const faux =
@@ -114,7 +116,7 @@ function start(
       return await app.fetch(request);
     },
   });
-  const s = setup(harness);
+  const s = setup(harness, options.control ? { control: options.control } : undefined);
   app = s.app;
   current = s;
   return { s, faux, transcripts };
@@ -139,6 +141,37 @@ function answerText(s: Setup): string {
 }
 
 describe('Pi as a harness', () => {
+  it("takes up the Mac's own tools on the next turn once Cua Driver lists them", async () => {
+    let ready = false;
+    const driver = fakeDriver();
+    const { s, faux } = start({
+      control: {
+        driver: {
+          ...driver,
+          tools: async () => (ready ? { ok: true, tools: CUA_TOOLS } : { ok: false, message: 'starting' }),
+        },
+        openUrl: async () => ({ ok: true, data: null }),
+        quitApp: async () => ({ ok: true, data: null }),
+        ownPids: [],
+        policy: DEFAULT_POLICY,
+      },
+    });
+    const offered: string[][] = [];
+    const click = (context: { messages: Parameters<typeof getCurrentTools>[0] }) => {
+      const tool = getCurrentTools(context.messages).find((each) => each.name === 'mcp__jarvis__mac_click');
+      offered.push(Object.keys((tool?.parameters as { properties?: object } | undefined)?.properties ?? {}));
+      return fauxAssistantMessage('はい');
+    };
+    faux.setResponses([click, click]);
+    await send(s, 'hi', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    ready = true;
+    await send(s, 'もう一度', 'k2');
+    await waitFor(() => turnEnds(s).length === 2);
+    expect(offered[0]).toEqual(['what']);
+    expect(offered[1]).toEqual(expect.arrayContaining(['pid', 'window_id', 'what']));
+  });
+
   it('streams the answer, ends the turn and keeps the talk', async () => {
     const { s, faux, transcripts } = start();
     faux.setResponses([fauxAssistantMessage('こんにちは、元気です。')]);

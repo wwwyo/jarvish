@@ -2,6 +2,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { DriverTools } from '../../wrapper/control/cua.ts';
+import { DEFAULT_POLICY } from '../../wrapper/control/policy.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
 import { DebugSettings } from '../../wrapper/debug.ts';
 import { BASE_INSTRUCTIONS } from '../../wrapper/instructions.ts';
@@ -11,7 +13,17 @@ import { MAX_WORDS } from '../../wrapper/vocabulary.ts';
 const DESCRIPTION_MAX = 100;
 const ARGUMENT_MAX = 60;
 
-import { clientHeaders, eventsOf, fakeDriver, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import {
+  clientHeaders,
+  CUA_TOOLS,
+  eventsOf,
+  fakeDriver,
+  FakeHarness,
+  HOST,
+  type Setup,
+  setup,
+  waitFor,
+} from './helpers.ts';
 
 let current: Setup | null = null;
 afterEach(async () => {
@@ -148,6 +160,27 @@ describe('the jarvis MCP server', () => {
         expect(property.description?.length ?? 0, `${tool.name}.${name}`).toBeLessThanOrEqual(ARGUMENT_MAX);
       }
     }
+  });
+
+  it('answers the tools that are not the Mac’s while Cua Driver is still starting', async () => {
+    let listed: (tools: DriverTools) => void = () => {};
+    const starting = new Promise<DriverTools>((resolve) => {
+      listed = resolve;
+    });
+    const { client } = await started({
+      control: {
+        driver: { ...fakeDriver(), tools: () => starting },
+        openUrl: async () => ({ ok: true, data: null }),
+        quitApp: async () => ({ ok: true, data: null }),
+        ownPids: [],
+        policy: DEFAULT_POLICY,
+      },
+    });
+    const reacted = await client.callTool({ name: 'conversation_react', arguments: { emoji: '🙏' } });
+    expect(textOf(reacted)).toBe(REACTED);
+    const list = client.listTools();
+    listed({ ok: true, tools: CUA_TOOLS });
+    expect((await list).tools.some((tool) => tool.name === 'mac_click')).toBe(true);
   });
 
   it('puts a reaction on the words of the turn in progress, in place of an answer in words', async () => {

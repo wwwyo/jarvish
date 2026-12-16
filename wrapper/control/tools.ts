@@ -41,6 +41,7 @@ type ToolResult = { content: Content[]; isError?: boolean };
 export const SCREEN_LOOK_TOOL = 'screen_look';
 export const DRIVER_PREFIX = 'mac_';
 export const DRIVER_SESSION = 'jarvis';
+export const PROVISIONAL = 'jarvis/provisional';
 export const NOTHING_SEEN =
   "Nothing in another app was noted when the user last spoke: the pointer was on Jarvis's own windows, or no other app was in front. If they pointed at a space, read it with frame_read or space_read.";
 export const NOTHING_READ =
@@ -54,6 +55,8 @@ export const TOO_LONG_TO_ASK =
 const OWN_APP = [APP_NAME, APP_ID].map((name) => name.toLowerCase());
 const FORBIDDEN = "The user's settings forbid this kind of step.";
 const OWN_WINDOWS = "Jarvis's own windows cannot be read or operated. Name another app.";
+const UNCHECKED_WINDOW =
+  'Nothing was done: Jarvis could not check that the window named is not one of its own. Try again in a moment.';
 const WHOLE_DESKTOP =
   'Jarvis does not act on the whole desktop, where its own windows are. Name the window to act in, with its pid and window_id from mac_list_windows.';
 const UNTRUSTED =
@@ -151,7 +154,12 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     const inputSchema = spec.kind === 'look' ? shape : shape.extend({ what });
     server.registerTool(
       `${DRIVER_PREFIX}${name}`,
-      { title: spec.title, description: spec.description, inputSchema },
+      {
+        title: spec.title,
+        description: spec.description,
+        inputSchema,
+        ...(listed ? {} : { _meta: { [PROVISIONAL]: true } }),
+      },
       (args: Record<string, unknown>) => control.drive(name, spec.kind, args, fixed),
     );
   }
@@ -388,7 +396,14 @@ class Control {
     if (onWholeDesktop(args)) return failure(WHOLE_DESKTOP);
     const urls = urlsOf(name, args);
     if (urls.some((url) => !isWebUrl(url))) return failure('Only http and https URLs can be opened.');
-    const kind = urls.length === 0 ? specKind : urls.some((url) => urlKind(url) === 'visit') ? 'visit' : 'open';
+    const kind =
+      urls.length > 0
+        ? urls.some((url) => urlKind(url) === 'visit')
+          ? 'visit'
+          : 'open'
+        : readsOnly(name, args)
+          ? 'look'
+          : specKind;
     const kinds: ActionKind[] = READS_TOO.has(name) ? ['look', kind] : [kind];
     if (kinds.some((each) => this.#deps.policy[each] === 'deny')) return failure(FORBIDDEN);
     const own = await this.#ownWindow(args);
@@ -420,7 +435,9 @@ class Control {
     for (const pid of this.#deps.ownPids) {
       const listed = await this.#deps.driver.call('list_windows', { pid });
       if (!listed.ok) return this.#broken(listed.message);
-      for (const window of windowsOf(listed.structured)) {
+      const windows = listed.isError ? null : windowsOf(listed.structured);
+      if (!windows) return failure(UNCHECKED_WINDOW);
+      for (const window of windows) {
         const title = window.title.trim().toLowerCase();
         if (ids.includes(window.id)) return failure(OWN_WINDOWS);
         if (title !== '' && titles.some((given) => title.includes(given) || given.includes(title))) {
@@ -558,10 +575,14 @@ function urlsOf(name: string, args: Record<string, unknown>): string[] {
   return [];
 }
 
-function windowsOf(structured: unknown): { id: string; title: string }[] {
+function readsOnly(name: string, args: Record<string, unknown>): boolean {
+  return name === 'browser_dialog' && args.action === 'inspect';
+}
+
+function windowsOf(structured: unknown): { id: string; title: string }[] | null {
   const windows =
     structured && typeof structured === 'object' ? (structured as Record<string, unknown>).windows : undefined;
-  if (!Array.isArray(windows)) return [];
+  if (!Array.isArray(windows)) return null;
   return windows.flatMap((window: unknown) => {
     if (!window || typeof window !== 'object') return [];
     const { window_id: id, title } = window as Record<string, unknown>;

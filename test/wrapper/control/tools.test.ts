@@ -10,6 +10,7 @@ import {
   commandLine,
   driverSchema,
   isLocalUrl,
+  PROVISIONAL,
   registerControlTools,
   targetsOwnApp,
 } from '../../../wrapper/control/tools.ts';
@@ -34,12 +35,18 @@ interface Setup {
 
 function setup(options: Setup = {}) {
   const tools = new Map<string, { schema: z.ZodObject; description: string; handler: Handler }>();
+  const registered = new Map<string, Record<string, unknown> | undefined>();
   const server = {
     registerTool: (
       name: string,
-      config: { inputSchema: z.ZodObject | Record<string, z.ZodType>; description: string },
+      config: {
+        inputSchema: z.ZodObject | Record<string, z.ZodType>;
+        description: string;
+        _meta?: Record<string, unknown>;
+      },
       handler: Handler,
     ) =>
+      registered.set(name, config._meta) &&
       tools.set(name, {
         schema: config.inputSchema instanceof z.ZodObject ? config.inputSchema : z.object(config.inputSchema),
         description: config.description,
@@ -84,7 +91,7 @@ function setup(options: Setup = {}) {
     return tool.handler(tool.schema.parse(input));
   };
   const driven = () => driver.calls.filter((entry) => entry.name !== 'check_permissions');
-  return { tools, deps, call, driver, driven, opened, quit, actions, notices };
+  return { tools, registered, deps, call, driver, driven, opened, quit, actions, notices };
 }
 
 const WINDOW = { pid: 501, window_id: 7 };
@@ -304,6 +311,41 @@ describe('the tools for the Mac', () => {
     expect(result.isError).toBe(true);
     expect(it.driven()).toEqual([]);
     expect((await it.call('mac_click', { ...WINDOW, x: 1, y: 1, what: '押す' })).isError).toBeUndefined();
+  });
+
+  it("reads a page's dialog only where reading the screen is allowed, and answers it as any other step", async () => {
+    const it = setup({ policy: { operate: 'allow', look: 'deny' } });
+    const inspect = await it.call('mac_browser_dialog', { ...TAB, action: 'inspect', what: '読む' });
+    expect(inspect.isError).toBe(true);
+    expect(it.driven()).toEqual([]);
+    await it.call('mac_browser_dialog', { ...TAB, action: 'accept', dialog_id: 'd1', what: '閉じる' });
+    expect(it.driven().map((entry) => entry.args.action)).toEqual(['accept']);
+  });
+
+  it('does nothing in a window named by id or title when it cannot check the window is not Jarvis', async () => {
+    for (const listed of [
+      { ok: true, content: [{ type: 'text', text: 'no such app' }], structured: null, isError: true },
+      { ok: true, content: [], structured: { apps: [] }, isError: false },
+    ] satisfies DriverAnswer[]) {
+      const it = setup({
+        policy: { operate: 'allow' },
+        ownPids: [4242],
+        driverAnswer: (name) =>
+          name === 'list_windows'
+            ? listed
+            : { ok: true, content: [{ type: 'text', text: `${name} done` }], structured: null, isError: false },
+      });
+      const result = await it.call('mac_click', { pid: 501, window_id: 7, x: 1, y: 1, what: '押す' });
+      expect(result.isError).toBe(true);
+      expect(it.driven().map((entry) => entry.name)).toEqual(['list_windows']);
+    }
+  });
+
+  it('marks the stand-in Mac tools offered while Cua Driver cannot list its own, and only those', () => {
+    const marked = (it: ReturnType<typeof setup>) =>
+      [...it.registered.values()].some((meta) => meta?.[PROVISIONAL] === true);
+    expect(marked(setup({ broken: 'starting' }))).toBe(true);
+    expect(marked(setup())).toBe(false);
   });
 
   it('asks before an app opens a site off this Mac, as for any page', async () => {

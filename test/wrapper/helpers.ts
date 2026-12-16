@@ -64,7 +64,7 @@ export function fakeDriver(
         options.answer?.(name, args) ?? {
           ok: true,
           content: [{ type: 'text', text: `${name} done` }],
-          structured: null,
+          structured: name === 'list_windows' ? { windows: [] } : null,
           isError: false,
         }
       );
