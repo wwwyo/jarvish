@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
 import type { SendKey } from '../src/commands.ts';
+import { type HeldKey, macKeyCodes } from '../src/dictation-key.ts';
 import type { FieldAnswer, FieldCall, FieldReplaced, FieldText } from '../src/field.ts';
 import { browserStorage, type KeptStorage, store, stored } from './storage.ts';
 
@@ -14,7 +15,7 @@ export type HeardGoes = 'jarvis' | 'field' | 'nowhere';
 export type Dictated = 'typed' | 'missed';
 
 export const JARVIS: Destination = { kind: 'jarvis' };
-export const DESTINATION_EVERY_MS = 500;
+export const HELD_GRACE_MS = 500;
 
 const FILLER =
   /(?<=^|[\s、。,.!?！？])(?:えーっと|えーと|えっと|ええと|えー+|あのー+|あの|そのー+|um+|uh+|erm|hmm+)(?=$|[\s、。,.!?！？])[、,]?\s*/giu;
@@ -23,21 +24,50 @@ export function withoutFillers(text: string): string {
   return text.replace(FILLER, '').replace(/\s+/g, ' ').trim();
 }
 
-export function heardGoes(destination: Destination, on: boolean): HeardGoes {
-  if (!on || destination.kind === 'jarvis') return 'jarvis';
-  return destination.kind === 'field' ? 'field' : 'nowhere';
+export function turnGoes(held: Destination | null, on: boolean): HeardGoes {
+  if (!on || held === null || held.kind === 'jarvis') return 'jarvis';
+  return held.kind === 'field' ? 'field' : 'nowhere';
 }
 
-export function turnGoes(started: Destination, now: Destination, on: boolean): HeardGoes {
-  if (now.kind === 'secure') return 'nowhere';
-  return heardGoes(started, on);
-}
+export class DictationKey {
+  readonly #graceMs: number;
+  #held: Promise<Destination> | null = null;
+  #released: { into: Promise<Destination>; at: number } | null = null;
+  #turn: Promise<Destination> | null = null;
+  #talking = false;
 
-export function sameDestination(a: Destination, b: Destination): boolean {
-  if (a.kind !== b.kind) return false;
-  if (a.kind === 'jarvis' || b.kind === 'jarvis') return true;
-  if (a.kind === 'secure' || b.kind === 'secure') return a.app === b.app;
-  return a.app === b.app && a.pid === b.pid && a.terminal === b.terminal;
+  constructor(graceMs: number = HELD_GRACE_MS) {
+    this.#graceMs = graceMs;
+  }
+
+  pressed(into: Promise<Destination>): void {
+    this.#held = into;
+    this.#released = null;
+    if (this.#talking) this.#turn = into;
+  }
+
+  released(at: number): void {
+    if (this.#held) this.#released = { into: this.#held, at };
+    this.#held = null;
+  }
+
+  started(at: number): void {
+    this.#talking = true;
+    const recent = this.#released && at - this.#released.at <= this.#graceMs ? this.#released.into : null;
+    this.#turn = this.#held ?? this.#turn ?? recent;
+  }
+
+  ended(): Promise<Destination> | null {
+    const turn = this.#turn;
+    this.#turn = null;
+    this.#talking = false;
+    return turn;
+  }
+
+  cut(): void {
+    this.ended();
+    this.#released = null;
+  }
 }
 
 export interface DictationParts {
@@ -64,20 +94,16 @@ export function dictationDestination(): Promise<Destination> {
   return invoke<Destination>('dictation_destination');
 }
 
+export function dictationKeySet(keys: readonly HeldKey[]): Promise<void> {
+  return invoke<void>('dictation_key_set', { keys: macKeyCodes(keys) });
+}
+
 export function dictationType(pid: number, text: string): Promise<boolean> {
   return invoke<boolean>('dictation_type', { pid, text });
 }
 
 export function dictationPressKey(pid: number, key: SendKey): Promise<boolean> {
   return invoke<boolean>('dictation_press_key', { pid, key });
-}
-
-export function dictationScreenRead(): Promise<FieldText | null> {
-  return invoke<FieldText | null>('dictation_screen_read');
-}
-
-export function dictationPressBackspace(pid: number, count: number): Promise<boolean> {
-  return invoke<boolean>('dictation_press_backspace', { pid, count });
 }
 
 export const NO_FIELD =

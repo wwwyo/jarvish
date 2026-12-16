@@ -5235,6 +5235,13 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
   }
 }
 
+.dictation-key {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .debug-actions {
   display: flex;
   flex-wrap: wrap;

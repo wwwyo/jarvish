@@ -25,14 +25,6 @@ import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
 import { debugWorks, secretValues } from './debug-works.ts';
 import { debugRoutes, type DebugSettings, type RestartPlace } from './debug.ts';
-import {
-  checkAnswer,
-  type DictationCheck,
-  dictationCheckBody,
-  dictationChecker,
-  markedTurnBody,
-  markedTurnPrompt,
-} from './dictation-check.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
 import { fieldAnswerBody, Fields } from './field.ts';
@@ -55,6 +47,7 @@ import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH, type Traces } from './telemetry.ts'
 import { panelTimingBody } from './timings.ts';
 import { claudeHistoryFile, EvalFolder, evalRoutes, type SentenceSources } from './transcription-eval.ts';
 import { dropWord, keepWord, renameWord, type VocabularyStore } from './vocabulary.ts';
+import { type CommandCheck, commandCheckBody, commandChecker, commandToRun } from './voice-commands.ts';
 import { wordsFor } from './words/index.ts';
 import type { Works } from './work.ts';
 
@@ -62,7 +55,7 @@ export interface AppOptions {
   conversations: Conversations;
   spaces: Spaces;
   fields?: Fields;
-  checkDictated?: DictationCheck;
+  checkCommand?: CommandCheck;
   openCommand?: (action: OpenAction) => Promise<CliResult>;
   clientToken: string;
   port: number;
@@ -135,9 +128,9 @@ export function createApp(options: AppOptions): Hono {
   const frames = new FrameBridge((event) => conversations.broadcastAll(event));
   const appCalls = new AppBridge(conversations);
   const fields = options.fields ?? new Fields(conversations);
-  const checkDictated =
-    options.checkDictated ??
-    dictationChecker({
+  const checkCommand =
+    options.checkCommand ??
+    commandChecker({
       readKey: () =>
         (options.secrets ?? secretsKeychain).read(
           commandModelKey(options.setup?.setup.commandModel() ?? DEFAULT_COMMAND_MODEL),
@@ -606,20 +599,16 @@ export function createApp(options: AppOptions): Hono {
     return taken ? c.body(null, 204) : c.text('no such call', 404);
   });
 
-  app.post('/conversations/:id/dictation/checks', async (c) => {
-    const parsed = dictationCheckBody.safeParse(await c.req.json().catch(() => null));
+  app.post('/conversations/:id/voice-commands', async (c) => {
+    const parsed = commandCheckBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad turn', 400);
-    if (!fieldsAllowed()) return c.json(checkAnswer('skipped', []));
     const listed = commands();
-    const { app: name, turn, before } = parsed.data;
-    const checked = await checkDictated({
-      app: name,
-      turn,
-      before,
+    const checked = await checkCommand({
+      said: parsed.data.said,
       language: options.language.language(),
       commands: listed,
     });
-    return c.json(checkAnswer(checked, listed));
+    return c.json({ run: commandToRun(checked, listed) });
   });
 
   app.post('/conversations/:id/dictation/commands/:commandId/run', async (c) => {
@@ -633,20 +622,6 @@ export function createApp(options: AppOptions): Hono {
     const reason = action.kind === 'url' ? opened.message.replaceAll(action.url, '<url>') : opened.message;
     console.error(`[jarvis] dictation command ${command.id} (${action.kind}) did not open: ${opened.code} ${reason}`);
     return c.text(opened.message, 502);
-  });
-
-  app.post('/conversations/:id/dictation/marked', async (c) => {
-    const parsed = markedTurnBody.safeParse(await boundedJson(c.req.raw, MAX_FIELD_BODY));
-    if (!parsed.success) return c.text('bad turn', 400);
-    if (!fieldsAllowed()) return c.text('fields are not allowed', 403);
-    const marked = parsed.data;
-    const conversationId = c.req.param('id');
-    if (marked.kind === 'field')
-      fields.remember(conversationId, { app: marked.app, pid: marked.pid, text: marked.field });
-    const result = await conversations.send(conversationId, marked.turn, marked.key, {
-      prompt: markedTurnPrompt(marked),
-    });
-    return 'turnId' in result ? c.json(result, 202) : c.json(result, 200);
   });
 
   app.get('/spaces', (c) => c.json({ spaces: spaces.list().map(({ name, title }) => ({ name, title })) }));

@@ -3,10 +3,12 @@ import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Progress, ProgressIndicator, ProgressTrack, ProgressValue } from '@ui-sdk/react/progress';
 import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
-import { Download, type LucideIcon, Target, TextCursorInput, Zap } from 'lucide-react';
+import { Download, Keyboard, type LucideIcon, Target, TextCursorInput, Zap } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
+import { type HeldKey, MAX_HELD_KEYS } from '../src/dictation-key.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
+import { KeyRecorder } from './key-recorder.ts';
 import { onSettingsChanged, writeAppSetting } from './settings.ts';
 import {
   cancelDownload,
@@ -143,7 +145,82 @@ function DictationField({ t, connection, shown }: { t: Messages; connection: Con
           {t.dictationOn}
         </FieldLabel>
       </Field>
+      <DictationKeyField t={t} connection={connection} shown={shown} />
       <p className="settings-note">{t.dictationNote}</p>
+      <Failed text={failed} />
+    </>
+  );
+}
+
+function DictationKeyField({ t, connection, shown }: { t: Messages; connection: Connection; shown: number }) {
+  const [keys, setKeys] = useState<HeldKey[] | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  useEffect(() => {
+    const read = () => void readSettings(connection).then((settings) => setKeys(settings?.dictation_key ?? null));
+    read();
+    return onSettingsChanged(read);
+  }, [connection, shown]);
+
+  useEffect(() => {
+    if (!recording) return;
+    const recorder = new KeyRecorder();
+    const settle = async (recorded: ReturnType<KeyRecorder['down']>) => {
+      if (recorded === null) return;
+      setRecording(false);
+      if (recorded === 'cancel') return setFailed(null);
+      if (recorded === 'notModifier') return setFailed(t.dictationKeyNotModifier);
+      if (recorded === 'tooMany') return setFailed(t.dictationKeyTooMany(MAX_HELD_KEYS));
+      const saved = await saveSetting(connection, 'dictation_key', recorded.keys);
+      if (saved && 'value' in saved) {
+        setKeys(saved.value);
+        setFailed(null);
+      } else setFailed(saved?.error ?? t.setupNotKept);
+    };
+    const down = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      void settle(recorder.down(event.code));
+    };
+    const up = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      void settle(recorder.up(event.code));
+    };
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    return () => {
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
+    };
+  }, [recording, connection, t]);
+
+  return (
+    <>
+      <Field className="form-field">
+        <FieldLabel>
+          <Keyboard size={14} aria-hidden />
+          {t.dictationKey}
+        </FieldLabel>
+        <div className="dictation-key">
+          <span aria-live="polite">
+            {recording ? t.dictationKeyRecording : keys ? keys.map((key) => t.heldKey(key)).join(' + ') : ''}
+          </span>
+          <Button
+            type="button"
+            disabled={keys === null}
+            aria-pressed={recording}
+            onClick={(event) => {
+              event.currentTarget.blur();
+              setFailed(null);
+              setRecording((now) => !now);
+            }}
+          >
+            {t.dictationKeyChange}
+          </Button>
+        </div>
+      </Field>
       <Failed text={failed} />
     </>
   );

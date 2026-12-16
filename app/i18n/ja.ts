@@ -1,7 +1,20 @@
+import type { HeldKey } from '../../src/dictation-key.ts';
 import type { Effort } from '../../src/effort.ts';
 import type { CanvasTool } from '../canvas.ts';
 import type { FactKind } from '../wrapper.ts';
 import type { Messages } from './en.ts';
+
+const HELD_KEY_NAMES: Record<HeldKey, string> = {
+  AltRight: '右 Option',
+  AltLeft: '左 Option',
+  MetaRight: '右 Command',
+  MetaLeft: '左 Command',
+  ControlRight: '右 Control',
+  ControlLeft: '左 Control',
+  ShiftRight: '右 Shift',
+  ShiftLeft: '左 Shift',
+  Fn: 'Fn',
+};
 
 export const ja: Messages = {
   panelTitle: 'Jarvis',
@@ -26,11 +39,18 @@ export const ja: Messages = {
   notchVoiceUnsupported: 'このコンピュータでは声が使えません',
   mute: 'マイクをミュート',
   signalMuted: 'マイクはミュート中',
-  dictationInto: (app: string) => `言葉は ${app} の入力欄に入ります`,
-  dictationSecure: (app: string) => `${app} のパスワード欄が前にあるので聞いていません`,
+  dictationInto: (app: string) => `キーを押している間の言葉は ${app} に打ち込みます`,
+  dictationSecure: (app: string) => `${app} のパスワード欄なので打ち込みません`,
+  dictationKey: '書き取りのキー',
+  dictationKeyChange: '変更',
+  dictationKeyRecording: 'キーを押してから離してください。Esc で取り消します。',
+  dictationKeyNotModifier:
+    '書き取りのキーにできるのは Option・Command・Control・Shift・Fn だけです。ほかのキーは押している間ずっと文字が入ってしまいます。',
+  dictationKeyTooMany: (max: number) => `書き取りのキーは ${max} 個までです。`,
+  heldKey: (key: HeldKey) => HELD_KEY_NAMES[key],
   dictationOn: 'ディクテーション',
   dictationNote:
-    'ほかのアプリの入力欄にフォーカスがあるとき、話した言葉は Jarvis ではなくその欄にそのまま入ります。「判定モデル」で選んだモデルのキーがあると一言ずつ、コマンドがオンのときは欄やターミナルの画面でその直前にある文も一緒にそのモデルに送って確かめ、「コマンド」にあるコマンドに合う言葉ならその操作をし、Jarvis への指示なら印を付けて Jarvis が欄を直します。ターミナルでは印の代わりにその言葉を Backspace で消し、画面の前後の行と一緒に Jarvis に渡します。パスワード欄にフォーカスがある間は、何も聞きません。',
+    '書き取りのキーを押している間に話した言葉は、Jarvis ではなくキーボードのフォーカスがある所にそのまま打ち込みます。押していないときの言葉は常に Jarvis に届きます。打ち込むのはキーを離した瞬間ではなく、話し終わりを聞き取ったときです。パスワード欄には打ち込みません。コマンドはキーを押さずに言います（「コマンド」を見てください）。',
   signalHeard: '聞き取りました',
   signalReacted: '受け取りました',
   unmute: 'ミュートを解除',
@@ -476,11 +496,12 @@ export const ja: Messages = {
   scheduleSave: '保存',
   scheduleCancel: 'キャンセル',
   commandsTitle: 'コマンド',
-  commandsNote: 'ディクテーション中にこの名前や説明に合うことを言うと、その操作をします。',
+  commandsNote:
+    '書き取りのキーを押さずに Jarvis に言った言葉がコマンドの名前や説明に合うと、Jarvis が答える前にその操作をすぐにします。送信と文の入力は、最後に書き取ったアプリがまだ前面にあるときだけそこに行います。「判定モデル」で選んだモデルのキーが要ります。',
   commandsUnreadable: 'コマンドを読めませんでした。',
   judgeTitle: '判定モデル',
   judgeLead:
-    'ディクテーション中の言葉が、コマンドなのか Jarvis への指示なのかを判定するモデルです。Jarvis が聞き取れなかったカードへの返事もこのモデルで読みます。キーがない間は判定せず、話した言葉をそのまま入力欄に入れます。',
+    '書き取りのキーを押さずに Jarvis に言った言葉が、コマンドなのかを判定するモデルです。Jarvis が聞き取れなかったカードへの返事もこのモデルで読みます。キーがない間は判定せず、話した言葉はそのまま Jarvis に届きます。',
   judgeModels: '音声コマンドを判定するモデル',
   judgeKeyKept: (name) => `API キーはキーチェーンに保存済みです（${name}）`,
   judgeKeyMissing: (name) => `API キーがまだありません（${name}）`,

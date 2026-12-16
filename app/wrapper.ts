@@ -14,7 +14,6 @@ import type { FrameBox } from '../src/ui/frame.ts';
 import type { Mark } from '../src/ui/mark.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { DebugWork } from '../wrapper/debug-works.ts';
-import type { CheckAnswer, MarkedTurn } from '../wrapper/dictation-check.ts';
 import type {
   ContextDetail,
   JarvisEvent,
@@ -30,6 +29,7 @@ import type { ServerInside } from '../wrapper/mcp-inspect.ts';
 import type { SettingChanges, SettingKey, SettingValues } from '../wrapper/setting-ledger.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
 import type { SetSummary, SetView } from '../wrapper/transcription-eval.ts';
+import type { CommandRun } from '../wrapper/voice-commands.ts';
 import type { Box } from './edge.ts';
 import { followWrapper, wrapperFetch } from './wrapper-link.ts';
 
@@ -724,19 +724,14 @@ export class WrapperClient {
     return this.#post('messages', body).then((response) => response.json() as Promise<SendResult>);
   }
 
-  async checkDictated(app: string, turn: string, before: string): Promise<CheckAnswer> {
-    const response = await this.#post('dictation/checks', { app, turn, before }, [], CHECK_TIMEOUT_MS);
-    return (await response.json()) as CheckAnswer;
+  async voiceCommand(said: string): Promise<CommandRun | null> {
+    const response = await this.#post('voice-commands', { said }, [], CHECK_TIMEOUT_MS);
+    return ((await response.json()) as { run: CommandRun | null }).run;
   }
 
   async runCommand(commandId: string): Promise<boolean> {
     const response = await this.#post(`dictation/commands/${encodeURIComponent(commandId)}/run`, {}, [404, 409, 502]);
     return response.status === 204;
-  }
-
-  async sendMarked(marked: MarkedTurn): Promise<SendResult> {
-    const response = await this.#post('dictation/marked', marked);
-    return (await response.json()) as SendResult;
   }
 
   async answer(actionId: string, choice: string, values?: Record<string, string>): Promise<boolean> {
