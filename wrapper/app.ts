@@ -20,7 +20,7 @@ import { BUILD } from './build.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
 import { type CliResult, macOpenCommand, type OpenAction } from './control/open.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
-import { takeSnapshot } from './control/snapshot.ts';
+import { snapshotFor } from './control/snapshot.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
 import { debugWorks, secretValues } from './debug-works.ts';
@@ -510,9 +510,7 @@ export function createApp(options: AppOptions): Hono {
     const { text, key, voice, looking, card, pointed, otherApp, images } = parsed.data;
     const control = options.control;
     const snapshot =
-      otherApp && !pointed && control && control.policy.look !== 'deny'
-        ? takeSnapshot(control.driver, control.ownPids)
-        : null;
+      otherApp && !pointed && control ? snapshotFor(control.driver, control.ownPids, control.policy.look) : null;
     const result = await conversations.send(c.req.param('id'), text, key, {
       voice,
       looking,

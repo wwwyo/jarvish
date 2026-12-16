@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { APP_ID, APP_NAME } from '../../src/desktop.ts';
 import type { Driver, DriverContent } from './cua.ts';
+import type { Decision } from './policy.ts';
 
 export const SNAPSHOT_SESSION = 'jarvis/look';
 export const SNAPSHOT_IMAGE_EDGE = 1600;
@@ -62,16 +63,39 @@ export interface ScreenSnapshot {
 
 export type Snapshotted = { ok: true; snapshot: ScreenSnapshot | null } | { ok: false; message: string };
 
-export async function takeSnapshot(driver: Driver, ownPids: readonly number[]): Promise<Snapshotted> {
+export type Snapshot = () => Promise<Snapshotted>;
+
+type Aimed = { ok: true; pointer: Point | null } | { ok: false; message: string };
+
+export function snapshotFor(driver: Driver, ownPids: readonly number[], look: Decision): Snapshot {
+  if (look === 'allow') {
+    const taken = pointerOf(driver).then((aimed) => takeSnapshot(driver, ownPids, aimed));
+    return () => taken;
+  }
+  const aimed = look === 'ask' ? pointerOf(driver) : null;
+  let taken: Promise<Snapshotted> | null = null;
+  return () => (taken ??= (aimed ?? pointerOf(driver)).then((at) => takeSnapshot(driver, ownPids, at)));
+}
+
+async function pointerOf(driver: Driver): Promise<Aimed> {
   try {
     const cursor = await driver.call('get_cursor_position', {});
     if (!cursor.ok) return { ok: false, message: cursor.message };
     const pointer = pointSchema.safeParse(cursor.structured);
+    return { ok: true, pointer: pointer.success ? pointer.data : null };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+async function takeSnapshot(driver: Driver, ownPids: readonly number[], aimed: Aimed): Promise<Snapshotted> {
+  if (!aimed.ok) return aimed;
+  try {
     const listed = await driver.call('list_windows', {});
     if (!listed.ok) return { ok: false, message: listed.message };
     const windows = listedSchema.safeParse(listed.structured);
     if (!windows.success) return { ok: false, message: textOf(listed.content) || 'Cua Driver listed no windows.' };
-    const target = meant(windows.data.windows, pointer.success ? pointer.data : null, ownPids);
+    const target = meant(windows.data.windows, aimed.pointer, ownPids);
     if (!target) return { ok: true, snapshot: null };
     const state = await driver.call('get_window_state', {
       session: SNAPSHOT_SESSION,

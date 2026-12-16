@@ -2,11 +2,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { ALLOW } from '../../wrapper/answers.ts';
 import type { DriverAnswer } from '../../wrapper/control/cua.ts';
 import type { Decision } from '../../wrapper/control/policy.ts';
 import { SNAPSHOT_SESSION } from '../../wrapper/control/snapshot.ts';
 import { NO_PICTURE, NOTHING_READ, NOTHING_SEEN, SCREEN_LOOK_TOOL } from '../../wrapper/control/tools.ts';
-import { clientHeaders, fakeDriver, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
+import { clientHeaders, eventsOf, fakeDriver, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 const SAFARI = {
   window_id: 7,
@@ -123,7 +124,7 @@ async function looking(screen: Screen, lookPolicy: Decision = 'allow') {
     return { content: result.content as Content[], isError: result.isError === true };
   };
   const read = (name: string) => driver.calls.filter((call) => call.name === name);
-  return { harness, send, look, read };
+  return { s, harness, send, look, read };
 }
 
 describe('screen_look: the window the user meant, as Cua Driver read it when they finished speaking', () => {
@@ -208,10 +209,33 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
     expect((await look()).content[0]?.text).toBe(NOTHING_SEEN);
   });
 
-  it("reads nothing at all when the user's settings forbid looking", async () => {
+  it("reads nothing at all, and says the settings forbid it, when the user's settings forbid looking", async () => {
     const { send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI] }, 'deny');
     await send('これ何？', 'k1', true);
+    expect(await look()).toEqual({
+      content: [{ type: 'text', text: "The user's settings forbid this kind of step." }],
+      isError: true,
+    });
+    expect(read('get_cursor_position')).toEqual([]);
+    expect(read('list_windows')).toEqual([]);
     expect(read('get_window_state')).toEqual([]);
-    expect((await look()).content[0]?.text).toBe(NOTHING_SEEN);
+  });
+
+  it('reads the window only after the user allows it on the card when looking is set to ask', async () => {
+    const { s, send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [NOTES, SAFARI] }, 'ask');
+    await send('これ何？', 'k1', true);
+    expect(read('list_windows')).toEqual([]);
+    expect(read('get_window_state')).toEqual([]);
+    const looked = look();
+    const action = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
+    if (action.type !== 'action') throw new Error('no card');
+    expect(read('get_window_state')).toEqual([]);
+    await s.app.request(`/conversations/c1/answers/${action.actionId}`, {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ choice: ALLOW }),
+    });
+    expect((await looked).content[0]?.text).toContain('"app":"Safari"');
+    expect(read('get_window_state')[0]?.args).toMatchObject({ pid: 4242, window_id: 7 });
   });
 });

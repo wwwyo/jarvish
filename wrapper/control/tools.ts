@@ -10,7 +10,7 @@ import type { Words } from '../words/index.ts';
 import type { Driver, DriverAnswer, DriverContent, DriverTools } from './cua.ts';
 import type { CliResult } from './open.ts';
 import type { ActionKind, Policy } from './policy.ts';
-import { lookedAt, type Snapshotted } from './snapshot.ts';
+import { lookedAt, type Snapshot } from './snapshot.ts';
 
 export interface ControlSetup {
   driver: Driver;
@@ -21,7 +21,7 @@ export interface ControlSetup {
 }
 
 export interface ScreenLook {
-  snapshot(): Promise<Snapshotted> | null;
+  snapshot(): Snapshot | null;
 }
 
 export interface ControlDeps extends ControlSetup {
@@ -258,13 +258,14 @@ function registerScreenLook(server: McpServer, control: Control, look: ScreenLoo
       inputSchema: { image: z.boolean().optional().describe('A picture of it, when its text does not say enough') },
     },
     async ({ image = false }): Promise<ToolResult> => {
-      const taken = await look.snapshot();
-      if (!taken) return success(NOTHING_SEEN);
+      const take = look.snapshot();
+      if (!take) return success(NOTHING_SEEN);
+      const refusal = await control.gate('look', words().step.lookAt(image));
+      if (refusal) return failure(refusal);
+      const taken = await take();
       if (!taken.ok) return failure(taken.message);
       const { snapshot } = taken;
       if (!snapshot) return success(NOTHING_SEEN);
-      const refusal = await control.gate('look', words().step.lookAt(snapshot.app, image));
-      if (refusal) return failure(refusal);
       if (image) {
         if (!snapshot.image) return success(NO_PICTURE);
         return {
