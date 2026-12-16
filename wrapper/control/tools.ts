@@ -68,6 +68,8 @@ const HIDDEN_ARGUMENTS = new Set([
   'verbose',
   'allow_launch',
   'profile',
+  'additional_arguments',
+  'launch_path',
 ]);
 
 const REPLACED: Record<Exclude<FieldReplaced, 'replaced'>, (app: string) => string> = {

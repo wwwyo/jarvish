@@ -280,6 +280,14 @@ describe('the tools for the Mac', () => {
       what: '押す',
     });
     expect(nested.content[0]).toMatchObject({ text: expect.stringContaining('screenshot_out_file') });
+    for (const hidden of [
+      { additional_arguments: ['https://example.com'] },
+      { launch_path: '/Applications/Google Chrome.app' },
+    ]) {
+      expect(() => it.call('mac_launch_app', { name: 'Google Chrome', ...hidden, what: '開く' })).toThrow(
+        Object.keys(hidden)[0],
+      );
+    }
     expect(it.driven()).toEqual([]);
     await it.call('mac_click', { target: { kind: 'window', pid: 501, window_id: 7 }, x: 1, y: 1, what: '押す' });
     expect(it.driven().at(-1)?.name).toBe('click');
