@@ -35,7 +35,15 @@ import { settingsChanged } from './settings.ts';
 import { SignIn } from './SignIn.tsx';
 import { ContextMeter } from './StatusBar.tsx';
 import { SwipeAway } from './SwipeAway.tsx';
-import { closesOnKey, dropsLastImage, inTypeBox, refocusesOnClick, startsTyping, typedText } from './type-box.ts';
+import {
+  closesOnKey,
+  dropsLastImage,
+  inTypeBox,
+  refocusesOnClick,
+  startsTyping,
+  typedLooking,
+  typedText,
+} from './type-box.ts';
 import { useConversation } from './use-conversation.ts';
 import { SPACE_WIDTH } from './use-fit.ts';
 import { useLinger } from './use-linger.ts';
@@ -250,7 +258,7 @@ export function App() {
     void takeAttached().then(async (images) => {
       if (text === '' && images.length === 0) return;
       const [now, at] = await Promise.all([looking(), pointing()]);
-      await deliver({ text, key: crypto.randomUUID(), looking: { ...now, ...at }, images });
+      await deliver({ text, key: crypto.randomUUID(), looking: typedLooking(now, at), images });
     });
   };
   const [carrying, setCarrying] = useState(false);
