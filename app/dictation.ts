@@ -29,18 +29,27 @@ export function turnGoes(held: Destination | null, on: boolean): HeardGoes {
   return held.kind === 'field' ? 'field' : 'nowhere';
 }
 
+export function heardShown(text: string, heading: Destination | null, on: boolean): string | null {
+  return turnGoes(heading, on) === 'jarvis' && text !== '' ? text : null;
+}
+
 export class DictationKey {
   readonly #graceMs: number;
   #held: Promise<Destination> | null = null;
   #released: { into: Promise<Destination>; at: number } | null = null;
   #turn: Promise<Destination> | null = null;
   #talking = false;
+  readonly #settled = new WeakMap<Promise<Destination>, Destination>();
 
   constructor(graceMs: number = HELD_GRACE_MS) {
     this.#graceMs = graceMs;
   }
 
   pressed(into: Promise<Destination>): void {
+    into.then(
+      (destination) => this.#settled.set(into, destination),
+      () => undefined,
+    );
     this.#held = into;
     this.#released = null;
     if (this.#talking) this.#turn = into;
@@ -57,8 +66,9 @@ export class DictationKey {
     this.#turn = this.#held ?? this.#turn ?? recent;
   }
 
-  dictating(): boolean {
-    return this.#held !== null || this.#turn !== null;
+  heading(): Destination | null {
+    const into = this.#turn ?? this.#held;
+    return into ? (this.#settled.get(into) ?? null) : null;
   }
 
   ended(): Promise<Destination> | null {
