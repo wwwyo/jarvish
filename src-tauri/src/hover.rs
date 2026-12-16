@@ -117,7 +117,7 @@ mod tests {
         let mut seen = Seen::default();
         seen.change("main", Some([1.0, 1.0]));
         assert_eq!(
-            seen.change("space-a", Some([1.0, 1.0])),
+            seen.change("context", Some([1.0, 1.0])),
             Some(Some([1.0, 1.0]))
         );
         assert_eq!(seen.change("main", None), Some(None));
@@ -126,10 +126,10 @@ mod tests {
     #[test]
     fn forgets_a_window_that_closed() {
         let mut seen = Seen::default();
-        seen.change("space-a", Some([1.0, 1.0]));
+        seen.change("context", Some([1.0, 1.0]));
         seen.keep(&["main".to_string()]);
         assert_eq!(
-            seen.change("space-a", Some([1.0, 1.0])),
+            seen.change("context", Some([1.0, 1.0])),
             Some(Some([1.0, 1.0]))
         );
     }

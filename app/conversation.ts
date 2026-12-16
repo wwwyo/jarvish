@@ -5,7 +5,7 @@ import type { StoredEvent } from './wrapper.ts';
 export type Part =
   | { type: 'text'; text: string }
   | { type: 'snippet'; text: string }
-  | { type: 'frame'; frameId: string; title: string; space: string };
+  | { type: 'frame'; frameId: string; title: string };
 
 export type Item =
   | { kind: 'user'; id: string; text: string; images?: string[]; reaction?: string }
@@ -100,9 +100,8 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
     case 'snippet':
       return { ...next, items: addPart(state.items, event.turnId, { type: 'snippet', text: event.text }) };
     case 'frame': {
-      const part: Part = { type: 'frame', frameId: event.frameId, title: event.title, space: event.space };
-      const redrawn = mapFrame(state.items, event.frameId, () => part);
-      return { ...next, items: redrawn ?? addPart(state.items, event.turnId, part, event.seq) };
+      const part: Part = { type: 'frame', frameId: event.frameId, title: event.title };
+      return { ...next, items: addPart(state.items, event.turnId, part, event.seq) };
     }
     case 'tool': {
       if (event.turnId !== state.turnId) return next;
@@ -322,21 +321,6 @@ function addPart(items: Item[], turnId: string | null, part: Part, seq?: number)
   }
   const id = turnId === null ? `a-free-${seq ?? items.length}` : `a-${turnId}`;
   return [...items, { kind: 'assistant', id, turnId, parts: [part], failed: false }];
-}
-
-export type FramePart = Extract<Part, { type: 'frame' }>;
-
-function mapFrame(items: Item[], frameId: string, change: (part: FramePart) => Part): Item[] | null {
-  let found = false;
-  const next = items.map((item) => {
-    if (item.kind !== 'assistant' || !item.parts.some((p) => p.type === 'frame' && p.frameId === frameId)) {
-      return item;
-    }
-    found = true;
-    const parts = item.parts.map((p) => (p.type === 'frame' && p.frameId === frameId ? change(p) : p));
-    return { ...item, parts };
-  });
-  return found ? next : null;
 }
 
 function withPart(parts: Part[], part: Part): Part[] {

@@ -17,12 +17,13 @@ import {
 } from 'react';
 
 import { EVENTS } from '../src/desktop.ts';
-import type { Looking } from '../src/edge-card.ts';
+import { type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
 import { type SentImage, thumbUrl } from '../src/images.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { CardStack, type StackItem } from './CardStack.tsx';
 import { type Item, latestReply, orbState, outsideNotices, recentExchanges } from './conversation.ts';
 import type { Destination } from './dictation.ts';
+import { frameFetcher } from './frame-bridge.ts';
 import { type Messages, settingChanged, useLanguage, useMessages } from './i18n/index.ts';
 import { type Attached, carriesFiles, imageFiles, readImages, roomFor, withAttached } from './images.ts';
 import { answerText, LINE_HOLD_MS, type NotchLine, notchLine } from './notch-line.ts';
@@ -30,33 +31,21 @@ import { glassPane, opensOnClick, signalOf, type SignalState } from './notch.ts'
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Onboarding } from './Onboarding.tsx';
-import { ReplyCard, ReplyParts, type ReplySpace } from './ReplyCard.tsx';
+import { ReplyCard, type ReplyFrames, ReplyParts } from './ReplyCard.tsx';
 import { settingsChanged } from './settings.ts';
 import { SignIn } from './SignIn.tsx';
 import { ContextMeter } from './StatusBar.tsx';
 import { SwipeAway } from './SwipeAway.tsx';
-import {
-  closesOnKey,
-  dropsLastImage,
-  inTypeBox,
-  refocusesOnClick,
-  startsTyping,
-  typedLooking,
-  typedText,
-} from './type-box.ts';
+import { closesOnKey, dropsLastImage, inTypeBox, refocusesOnClick, startsTyping, typedText } from './type-box.ts';
 import { useConversation } from './use-conversation.ts';
-import { SPACE_WIDTH } from './use-fit.ts';
 import { useLinger } from './use-linger.ts';
-import { useSpaces } from './use-spaces.ts';
 import { useVoice, type Voice, type VoiceControls } from './use-voice.ts';
 import { Listening } from './VoiceMarks.tsx';
 import {
   focusPanel,
   looking,
   openContext,
-  openSpace,
   placePanel,
-  pointing,
   releasePanel,
   type ScreenTop,
   SetupClient,
@@ -86,17 +75,15 @@ const FOLLOW_MS = 260;
 export function App() {
   const t = useMessages();
   const language = useLanguage();
-  const spaces = useSpaces();
   const voiceEvent = useRef<((event: StoredEvent) => void) | null>(null);
   const voiceLive = useRef<((event: LiveEvent) => void) | null>(null);
   const { client, connection, state } = useConversation({
     onEvent: (event) => voiceEvent.current?.(event),
-    onLive: (event, it) => {
+    onLive: (event) => {
       if (event.type === 'open-settings') void showSettings().catch(() => undefined);
       else if (event.type === 'setting' && connection) void settingChanged(connection);
       else if (event.type === 'extensions') settingsChanged();
       voiceLive.current?.(event);
-      spaces.onLive(event, it);
     },
   });
   const [unsent, setUnsent] = useState<Unsent | null>(null);
@@ -219,9 +206,18 @@ export function App() {
   };
 
   const busy = state.turnId !== null;
-  const showSpace = ({ space, title }: ReplySpace) => {
-    void openSpace(space, title, SPACE_WIDTH).catch(() => undefined);
-  };
+  const frames = useMemo<ReplyFrames | null>(
+    () =>
+      client
+        ? {
+            load: (frameId) => client.frame(frameId),
+            fetch: frameFetcher(client),
+            say: (text) =>
+              void client.send(text, crypto.randomUUID(), { looking: LOOKING_AT_NOTHING }).catch(() => undefined),
+          }
+        : null,
+    [client],
+  );
   const orb = orbState(state, client !== null);
   const sheet = onboarding !== null || signIn !== null;
   const voice = useVoice({
@@ -257,8 +253,7 @@ export function App() {
     setDraft('');
     void takeAttached().then(async (images) => {
       if (text === '' && images.length === 0) return;
-      const [now, at] = await Promise.all([looking(), pointing()]);
-      await deliver({ text, key: crypto.randomUUID(), looking: typedLooking(now, at), images });
+      await deliver({ text, key: crypto.randomUUID(), looking: await looking(), images });
     });
   };
   const [carrying, setCarrying] = useState(false);
@@ -605,7 +600,7 @@ export function App() {
                 {said.length === 0 ? (
                   <Listening label={t.exchangeEmpty} />
                 ) : (
-                  said.map((item) => <ExchangeItem key={item.id} item={item} />)
+                  said.map((item) => <ExchangeItem key={item.id} item={item} frames={frames} />)
                 )}
               </section>
               {attached.length + reading > 0 ? (
@@ -687,7 +682,7 @@ export function App() {
             answering={busy && reply.turnId === state.turnId}
             t={t}
             onOpen={() => setOpen(true)}
-            onOpenSpace={showSpace}
+            frames={frames}
             onDismiss={() => setGoneReply(reply.id)}
           />
         </SwipeAway>
@@ -825,7 +820,13 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
   );
 }
 
-export function ExchangeItem({ item }: { item: Exclude<Item, { kind: 'notice' }> }) {
+export function ExchangeItem({
+  item,
+  frames,
+}: {
+  item: Exclude<Item, { kind: 'notice' }>;
+  frames: ReplyFrames | null;
+}) {
   const t = useMessages();
   switch (item.kind) {
     case 'user': {
@@ -850,9 +851,9 @@ export function ExchangeItem({ item }: { item: Exclude<Item, { kind: 'notice' }>
       );
     }
     case 'assistant':
-      return item.parts.some((part) => part.type === 'snippet') || answerText(item) ? (
+      return item.parts.some((part) => part.type !== 'text') || answerText(item) ? (
         <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
-          <ReplyParts reply={item} t={t} />
+          <ReplyParts reply={item} t={t} frames={frames} />
         </div>
       ) : null;
   }

@@ -8,8 +8,7 @@ type Method = 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'ALL';
 
 const CONVERSATION = 'a turn of the conversation, not a setting';
 const FRAME = "a frame's own line out, checked by the page, not a setting";
-const SPACE = 'what the user looks at, not a setting';
-const MARK = 'what the user draws in a space, not a setting';
+const LOOKING = 'what the user looks at, not a setting';
 const SIGN_IN = 'signing Claude Code in, which the user does in the browser; sign_in_set changes the method';
 const MAC = "a macOS prompt that only the user answers on the Mac's own sheet";
 const INBOX = 'the user marking what waits for them, not a setting';
@@ -80,15 +79,7 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
     notSetting:
       'opening the page or app of a dictation command the user said; the list of commands (commands) is their always-allow for it',
   },
-  'POST /frame-calls/:callId': { notSetting: FRAME },
-  'POST /spaces/:space/frames/:frameId/changes': { notSetting: FRAME },
-  'POST /spaces/:space/frames/:frameId/errors': { notSetting: FRAME },
-  'POST /spaces/:space/frames/:frameId/fetch': { notSetting: FRAME },
-  'DELETE /spaces/:space': { notSetting: SPACE },
-  'PATCH /spaces/:space/frames/:frameId': { notSetting: SPACE },
-  'DELETE /spaces/:space/frames/:frameId': { notSetting: SPACE },
-  'PUT /spaces/:space/marks/:markId': { notSetting: MARK },
-  'DELETE /spaces/:space/marks/:markId': { notSetting: MARK },
+  'POST /conversations/:id/frames/:frameId/fetch': { notSetting: FRAME },
 };
 
 export const NATIVE: Record<string, Reach> = {
@@ -98,15 +89,11 @@ export const NATIVE: Record<string, Reach> = {
   unfollow_wrapper: { notSetting: LINE },
   open_link: { notSetting: 'opening a link the user clicked, not a setting' },
   open_web_link: { notSetting: 'opening a link the user clicked, not a setting' },
-  open_space: { notSetting: SPACE },
-  space_close: { notSetting: SPACE },
-  space_open: { notSetting: SPACE },
-  open_context: { notSetting: SPACE },
+  open_context: { notSetting: LOOKING },
   fit_beside: { notSetting: WINDOW },
-  looking: { notSetting: SPACE },
-  show_card: { notSetting: SPACE },
-  pointed: { notSetting: SPACE },
-  point_answer: { notSetting: SPACE },
+  looking: { notSetting: LOOKING },
+  show_card: { notSetting: LOOKING },
+  pointed: { notSetting: LOOKING },
   show_settings: { tools: ['settings_open'] },
   place_panel: { notSetting: WINDOW },
   lower_panel: { notSetting: WINDOW },

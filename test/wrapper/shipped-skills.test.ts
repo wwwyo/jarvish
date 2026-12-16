@@ -13,8 +13,6 @@ import {
 } from '../../wrapper/shipped-skills.ts';
 import { Store } from '../../wrapper/store.ts';
 
-const root = join(import.meta.dirname, '..', '..');
-
 const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -30,8 +28,8 @@ function store(): Store {
   return new Store(join(tempDir('jarvis-shipped-'), 'jarvis.sqlite'));
 }
 
-const v1 = { name: 'ui-sdk', description: 'UI SDK', body: 'version 1' };
-const v2 = { name: 'ui-sdk', description: 'UI SDK', body: 'version 2' };
+const v1 = { name: 'jarvis-screen', description: 'The screen', body: 'version 1' };
+const v2 = { name: 'jarvis-screen', description: 'The screen', body: 'version 2' };
 
 describe('shipped skills', () => {
   it('reads each shipped skill from .agents/skills', () => {
@@ -41,24 +39,6 @@ describe('shipped skills', () => {
       expect(skill.description.length).toBeGreaterThan(0);
       expect(skill.body).not.toMatch(/^---/);
     }
-  });
-
-  it('keeps the ui-sdk skill on the installed version and on every component a frame has', () => {
-    const ui = shippedSkills().find((skill) => skill.name === 'ui-sdk');
-    if (!ui) throw new Error('no ui-sdk skill');
-    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
-      dependencies: Record<string, string>;
-    };
-    const version = pkg.dependencies['@ui-sdk/web'];
-    expect(pkg.dependencies['@ui-sdk/core']).toBe(version);
-    expect(pkg.dependencies['@ui-sdk/react']).toBe(version);
-    expect(ui.description).toContain(`version ${version}`);
-    expect(ui.body).toContain(`**${version}**`);
-
-    const runtime = readFileSync(join(root, 'app', 'frame-runtime.ts'), 'utf8');
-    const entries = [...runtime.matchAll(/import '@ui-sdk\/web\/([a-z-]+)'/g)].map((match) => match[1]);
-    expect(entries.length).toBeGreaterThan(10);
-    for (const entry of entries) expect(ui.body).toContain(`\`@ui-sdk/web/${entry}\``);
   });
 
   it('reads a header written either way', () => {
@@ -84,7 +64,7 @@ describe('shipped skills', () => {
 
     const folder = tempDir('jarvis-skills-');
     syncSkills(folder, s.extensions().skills);
-    expect(readFileSync(join(folder, 'ui-sdk', 'SKILL.md'), 'utf8')).toContain('@ui-sdk/web');
+    expect(readFileSync(join(folder, 'jarvis-screen', 'SKILL.md'), 'utf8')).toContain('frame_add');
   });
 
   it('follows a new shipped copy while the owner has not rewritten it', () => {
@@ -99,7 +79,7 @@ describe('shipped skills', () => {
   it('keeps the owner’s rewrite through a new shipped copy', () => {
     const s = store();
     placeShippedSkills(s, [v1]);
-    const mine = { name: 'ui-sdk', description: 'mine', body: 'my own' };
+    const mine = { name: 'jarvis-screen', description: 'mine', body: 'my own' };
     s.setSkill(mine);
     placeShippedSkills(s, [v2]);
     expect(s.extensions().skills).toEqual([mine]);
@@ -108,7 +88,7 @@ describe('shipped skills', () => {
   it('does not put back a skill the owner removed', () => {
     const s = store();
     placeShippedSkills(s, [v1]);
-    expect(s.removeSkill('ui-sdk')).toBe(true);
+    expect(s.removeSkill('jarvis-screen')).toBe(true);
     placeShippedSkills(s, [v1]);
     placeShippedSkills(s, [v2]);
     expect(s.extensions().skills).toEqual([]);
@@ -128,7 +108,7 @@ describe('shipped skills', () => {
     placeShippedSkills(s, [v1]);
     placeShippedSkills(s, []);
     expect(s.extensions().skills).toEqual([v1]);
-    expect(s.removeSkill('ui-sdk')).toBe(true);
+    expect(s.removeSkill('jarvis-screen')).toBe(true);
     placeShippedSkills(s, [v1]);
     expect(s.extensions().skills).toEqual([]);
   });
@@ -136,7 +116,7 @@ describe('shipped skills', () => {
   it('keeps the owner’s rewrite of a skill no longer shipped', () => {
     const s = store();
     placeShippedSkills(s, [v1]);
-    const mine = { name: 'ui-sdk', description: 'mine', body: 'my own' };
+    const mine = { name: 'jarvis-screen', description: 'mine', body: 'my own' };
     s.setSkill(mine);
     placeShippedSkills(s, [], []);
     expect(s.extensions().skills).toEqual([mine]);
@@ -144,7 +124,7 @@ describe('shipped skills', () => {
 
   it('leaves a skill of the same name the owner already kept', () => {
     const s = store();
-    const mine = { name: 'ui-sdk', description: 'mine', body: 'my own' };
+    const mine = { name: 'jarvis-screen', description: 'mine', body: 'my own' };
     s.setSkill(mine);
     placeShippedSkills(s, [v1]);
     placeShippedSkills(s, [v2]);

@@ -267,7 +267,7 @@ describe('Pi as a harness', () => {
 
   it('calls frame_add through the wrapper, then answers on a new paragraph', async () => {
     const { s, faux } = start();
-    const frame = { title: '選択', html: '<p>はい</p>', space: 'choice' };
+    const frame = { title: '選択', html: '<p>はい</p>' };
     faux.setResponses([
       fauxAssistantMessage([fauxText('出します。'), fauxToolCall('mcp__jarvis__frame_add', frame)], {
         stopReason: 'toolUse',
@@ -278,7 +278,7 @@ describe('Pi as a harness', () => {
     await waitFor(() => turnEnds(s).length === 1);
     const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
     expect(eventsOf(s.store, 'c1')).toContainEqual(
-      expect.objectContaining({ type: 'frame', turnId, title: frame.title, space: frame.space }),
+      expect.objectContaining({ type: 'frame', turnId, title: frame.title }),
     );
     expect(answerText(s)).toBe('出します。\n\n選んでください。');
     expect(turnEnds(s)[0]).toMatchObject({ reason: 'completed' });
@@ -563,7 +563,7 @@ describe('Pi with what the owner added', () => {
     expect(noted).toEqual(['牛乳']);
   });
 
-  it('lists the ui-sdk skill Jarvis ships, once placed with the owner’s skills, and reads it with read_skill', async () => {
+  it('lists the jarvis-screen skill Jarvis ships, once placed with the owner’s skills, and reads it with read_skill', async () => {
     const kept: Extensions = { mcpServers: [], plugins: [], skills: [] };
     const settings = new Map<string, string>();
     placeShippedSkills({
@@ -573,15 +573,14 @@ describe('Pi with what the owner added', () => {
       setting: (key) => settings.get(key) ?? null,
       setSetting: (key, value) => settings.set(key, value),
     });
-    const ui = kept.skills.find((skill) => skill.name === 'ui-sdk');
-    if (!ui) throw new Error('no ui-sdk skill');
+    if (!kept.skills.some((skill) => skill.name === 'jarvis-screen')) throw new Error('no jarvis-screen skill');
     const { s, faux } = start({ extensions: kept });
     let prompt = '';
     let body = '';
     faux.setResponses([
       (context) => {
         prompt = JSON.stringify(context.messages.filter((message) => message.role === 'system'));
-        return fauxAssistantMessage(fauxToolCall('read_skill', { name: 'ui-sdk' }), { stopReason: 'toolUse' });
+        return fauxAssistantMessage(fauxToolCall('read_skill', { name: 'jarvis-screen' }), { stopReason: 'toolUse' });
       },
       (context) => {
         const result = context.messages.findLast((message) => message.role === 'toolResult');
@@ -589,10 +588,10 @@ describe('Pi with what the owner added', () => {
         return fauxAssistantMessage('読みました。');
       },
     ]);
-    await send(s, 'UI を作って', 'k1');
+    await send(s, '図で見せて', 'k1');
     await waitFor(() => turnEnds(s).length === 1);
-    expect(prompt).toContain('- ui-sdk: How to build with UI SDK');
-    expect(body).toContain('@ui-sdk/react');
+    expect(prompt).toContain('- jarvis-screen: ');
+    expect(body).toContain('frame_add');
   });
 
   it('builds the agent again on the kept talk when what was added changes', async () => {

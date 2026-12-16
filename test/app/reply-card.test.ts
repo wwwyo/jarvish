@@ -1,30 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Reply } from '../../app/conversation.ts';
-import { nearFoot, opensFromReply, replySpaces } from '../../app/ReplyCard.tsx';
-
-const frame = (space: string, title: string) => ({ type: 'frame' as const, frameId: title, title, html: '', space });
-
-describe('the spaces a reply links to', () => {
-  it('names each space once, by its newest title, in the order they first came', () => {
-    const reply: Reply = {
-      kind: 'assistant',
-      id: 'a',
-      turnId: 't',
-      failed: false,
-      parts: [
-        { type: 'text', text: '出しました。' },
-        frame('plan', '旅程'),
-        frame('cost', '見積もり'),
-        frame('plan', '旅程（改）'),
-      ],
-    };
-    expect(replySpaces(reply)).toEqual([
-      { space: 'plan', title: '旅程（改）' },
-      { space: 'cost', title: '見積もり' },
-    ]);
-  });
-});
+import { nearFoot, opensFromReply } from '../../app/ReplyCard.tsx';
 
 describe('following a reply as it arrives', () => {
   it('keeps to the newest line until the owner scrolls up', () => {

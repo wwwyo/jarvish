@@ -10,8 +10,8 @@ import {
   outsideNotices,
   recentExchanges,
 } from '../../app/conversation.ts';
-import { isLive, spaceOfLabel } from '../../app/space-window.ts';
 import { tokens } from '../../app/StatusBar.tsx';
+import { isLive } from '../../app/voice-talk.ts';
 import type { StoredEvent } from '../../app/wrapper.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 
@@ -120,7 +120,7 @@ describe('what the panel shows', () => {
       at({ type: 'text-delta', turnId: 't1', text: '晴れ' }),
       at({ type: 'text-delta', turnId: 't1', text: 'です。' }),
       at({ type: 'tool', turnId: 't1', phase: 'end', name: 'WebFetch' }),
-      at({ type: 'frame', turnId: 't1', frameId: 'f-00000001', title: '気温', space: 'weather' }),
+      at({ type: 'frame', turnId: 't1', frameId: 'f-00000001', title: '気温' }),
       at({ type: 'turn-end', turnId: 't1', reason: 'completed' }),
     ]);
     expect(state.items).toEqual([
@@ -132,7 +132,7 @@ describe('what the panel shows', () => {
         failed: false,
         parts: [
           { type: 'text', text: '晴れです。' },
-          { type: 'frame', frameId: 'f-00000001', title: '気温', space: 'weather' },
+          { type: 'frame', frameId: 'f-00000001', title: '気温' },
         ],
       },
     ]);
@@ -185,23 +185,6 @@ describe('what the panel shows', () => {
       ['ビルドして', undefined],
       ['ありがとう', '🙏'],
     ]);
-  });
-
-  it('redraws a frame where it was first shown, under its new title', () => {
-    const shown = play([
-      at({ type: 'turn-start', turnId: 't2', text: '図で' }),
-      at({ type: 'frame', turnId: 't2', frameId: 'f-00000002', title: '円', space: 'shapes' }),
-      at({ type: 'text-delta', turnId: 't2', text: 'どうぞ' }),
-      at({ type: 'turn-end', turnId: 't2', reason: 'completed' }),
-      at({ type: 'turn-start', turnId: 't3', text: '大きく' }),
-      at({ type: 'frame', turnId: 't3', frameId: 'f-00000002', title: '大きな円', space: 'shapes' }),
-    ]);
-    const answer = shown.items.find((item) => item.kind === 'assistant' && item.turnId === 't2');
-    expect(answer?.kind === 'assistant' && answer.parts).toEqual([
-      { type: 'frame', frameId: 'f-00000002', title: '大きな円', space: 'shapes' },
-      { type: 'text', text: 'どうぞ' },
-    ]);
-    expect(shown.items.some((item) => item.kind === 'assistant' && item.turnId === 't3')).toBe(false);
   });
 
   it('keeps open questions until they close, with the last words that did not answer', () => {
@@ -392,7 +375,7 @@ describe('what the panel shows', () => {
   it('starts the panel over once the conversation is cleared', () => {
     const state = play([
       at({ type: 'turn-start', turnId: 'c1', text: '図で' }),
-      at({ type: 'frame', turnId: 'c1', frameId: 'f-000000c1', title: '図', space: 'chart' }),
+      at({ type: 'frame', turnId: 'c1', frameId: 'f-000000c1', title: '図' }),
       at({ type: 'turn-end', turnId: 'c1', reason: 'completed' }),
       at({ type: 'cleared' }),
     ]);
@@ -400,16 +383,12 @@ describe('what the panel shows', () => {
     expect(recentExchanges(state)).toEqual({ items: [], from: 0 });
   });
 
-  it("takes only what happens while the page is open as live, and reads a space window's label", () => {
+  it('takes only what happens while the page is open as live', () => {
     const opened = Date.parse('2026-12-03T00:00:00Z');
     expect(isLive({ at: '2026-12-03T00:00:05Z' }, opened)).toBe(true);
     expect(isLive({ at: '2026-12-02T23:59:59Z' }, opened)).toBe(true);
     expect(isLive({ at: '2026-12-02T23:00:00Z' }, opened)).toBe(false);
     expect(isLive({}, opened)).toBe(false);
-    expect(spaceOfLabel('space-weather')).toBe('weather');
-    expect(spaceOfLabel('main')).toBeNull();
-    expect(spaceOfLabel('spaces')).toBeNull();
-    expect(spaceOfLabel('space-Weather')).toBeNull();
   });
 
   it('writes token counts short', () => {

@@ -6,7 +6,6 @@ import {
   inTypeBox,
   refocusesOnClick,
   startsTyping,
-  typedLooking,
   typedText,
 } from '../../app/type-box.ts';
 
@@ -76,14 +75,5 @@ describe('the box in the open card', () => {
     expect(refocusesOnClick(element('a'), '')).toBe(false);
     expect(refocusesOnClick(element('textarea'), '')).toBe(false);
     expect(refocusesOnClick(element(), 'https://example.com')).toBe(false);
-  });
-});
-
-describe('what a typed message says the user looked at', () => {
-  it('keeps the space part pointed at, and never where the pointer was in another app', () => {
-    const now = { space: 'todo', card: null, pointed: null, pointer: null };
-    const pointed = { space: 'todo', frame: 'list', parts: [{ text: 'Buy milk' }] };
-    expect(typedLooking(now, { pointed, pointer: null })).toEqual({ ...now, pointed });
-    expect(typedLooking(now, { pointed: null, pointer: { x: 640, y: 310 } })).toEqual(now);
   });
 });

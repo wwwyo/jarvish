@@ -66,15 +66,11 @@ parent.postMessage({{{ready}:true}},'*')</script>",
         ("SETTINGS", text(&shared, "windows.settings")),
         ("CONTEXT", text(&shared, "windows.context")),
         ("EVAL", text(&shared, "windows.eval")),
-        ("SPACES", text(&shared, "windows.spaces")),
-        ("SPACE_PREFIX", text(&shared, "windows.spacePrefix")),
-        ("SPACE_CLOSED", text(&shared, "events.spaceClosed")),
         ("ELSEWHERE", text(&shared, "events.elsewhere")),
         ("DISPLAY_MOVED", text(&shared, "events.displayMoved")),
         ("EDGE_NEAR", text(&shared, "events.edgeNear")),
         ("VOICE_CHANGED", text(&shared, "events.voiceChanged")),
         ("EVAL_RECORDED", text(&shared, "events.evalRecorded")),
-        ("SPACE_POINT", text(&shared, "events.spacePoint")),
         ("POINTER_AT", text(&shared, "events.pointerAt")),
         ("CARRYING", text(&shared, "events.carrying")),
         ("DICTATION_HELD", text(&shared, "events.dictationHeld")),
@@ -84,18 +80,8 @@ parent.postMessage({{{ready}:true}},'*')</script>",
         ("EVAL_SET", text(&shared, "eval.set")),
         ("EVAL_RUNS", text(&shared, "eval.runs")),
     ];
-    let numbers = [
-        (
-            "SPACE_NAME_MAX",
-            "usize",
-            number(&shared, "windows.spaceNameMax"),
-        ),
-        ("EVAL_ID_MAX", "usize", number(&shared, "eval.idMax")),
-    ];
-    let widths = [
-        ("CONTEXT_WIDTH", number(&shared, "windows.contextWidth")),
-        ("SPACE_WIDTH", number(&shared, "windows.spaceWidth")),
-    ];
+    let numbers = [("EVAL_ID_MAX", "usize", number(&shared, "eval.idMax"))];
+    let widths = [("CONTEXT_WIDTH", number(&shared, "windows.contextWidth"))];
     let port = u16::try_from(number(&shared, "port")).expect("port is not a port");
     let mut out = format!("pub(crate) const DEFAULT_PORT: u16 = {port};\n");
     for (name, value) in texts {

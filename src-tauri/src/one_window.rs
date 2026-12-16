@@ -39,10 +39,10 @@ mod tests {
                 thread::spawn(move || {
                     start.wait();
                     open_once(
-                        || windows.lock().unwrap().contains(&"space-a"),
+                        || windows.lock().unwrap().contains(&"context"),
                         || {
                             thread::sleep(Duration::from_millis(30));
-                            windows.lock().unwrap().push("space-a");
+                            windows.lock().unwrap().push("context");
                             Ok(())
                         },
                     )
@@ -53,7 +53,7 @@ mod tests {
             .into_iter()
             .map(|ask| ask.join().unwrap())
             .collect();
-        assert_eq!(*windows.lock().unwrap(), vec!["space-a"]);
+        assert_eq!(*windows.lock().unwrap(), vec!["context"]);
         assert_eq!(opened.iter().filter(|it| **it == Opened::Made).count(), 1);
     }
 

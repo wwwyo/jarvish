@@ -190,7 +190,7 @@ describe('the schedules', () => {
       oauth: noOAuth(s.store),
       allowedOrigins: [`http://${HOST}`],
       schedules,
-      spaces: s.spaces,
+      frames: s.frames,
     });
 
     const added = await app.request('/schedules', {

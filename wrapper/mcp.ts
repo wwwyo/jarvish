@@ -6,14 +6,13 @@ import type { Always } from './always.ts';
 import type { AppBridge } from './app-calls.ts';
 import type { AssistantNames } from './assistant.ts';
 import type { DriverTools } from './control/cua.ts';
-import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, DRIVER_PREFIX, registerControlTools } from './control/tools.ts';
 import type { CompactRequest, Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools, type RestartPlace } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import type { Fields } from './field.ts';
 import { registerFrameTools } from './frame-tools.ts';
-import type { FrameBridge } from './frames.ts';
+import type { Frames } from './frames.ts';
 import { type Inbox, registerInboxTools } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
 import type { LegacyHeaderSecrets } from './legacy-header-secrets.ts';
@@ -27,7 +26,6 @@ import { ledger } from './setting-ledger.ts';
 import type { PluginServerRoutes } from './settings.ts';
 import { registerSetupTools } from './setup-tools.ts';
 import type { SetupRouteOptions } from './setup.ts';
-import type { Spaces } from './spaces.ts';
 import { EvalFolder, registerTranscriptionTool } from './transcription-eval.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
 import { registerWorkTools } from './work-tools.ts';
@@ -40,8 +38,7 @@ export const CLEAR_TOOL = 'conversation_clear';
 export const COMPACT_TOOL = 'conversation_compact';
 
 const COMPACT_ANSWERS: Record<CompactRequest, string> = {
-  'after-reply':
-    'The conversation is compacted into a summary when this reply ends; it goes on from there. The open spaces stay.',
+  'after-reply': 'The conversation is compacted into a summary when this reply ends; it goes on from there.',
   'not-asked': 'Not compacted: only a turn in which the user spoke can compact the conversation.',
   clearing: 'Not compacted: the conversation clears when this reply ends.',
 };
@@ -61,8 +58,7 @@ export function isEmoji(text: string): boolean {
 
 export interface McpDeps {
   conversations: Conversations;
-  spaces: Spaces;
-  frames: FrameBridge;
+  frames: Frames;
   appCalls?: AppBridge;
   fields?: Fields;
   vocabulary: VocabularyStore;
@@ -148,7 +144,6 @@ function buildWorkServer(
 function buildServer(
   {
     conversations,
-    spaces,
     frames,
     appCalls,
     fields,
@@ -185,13 +180,7 @@ function buildServer(
     },
   );
 
-  registerFrameTools(server, {
-    conversations,
-    spaces,
-    frames,
-    conversationId,
-    policy: control?.policy ?? DEFAULT_POLICY,
-  });
+  registerFrameTools(server, { conversations, frames, conversationId });
 
   server.registerTool(
     SETTINGS_TOOL,
@@ -226,9 +215,7 @@ function buildServer(
     async () => {
       await conversations.clearAfterTurn(conversationId);
       return {
-        content: [
-          { type: 'text' as const, text: 'The conversation clears when this reply ends. The open spaces stay.' },
-        ],
+        content: [{ type: 'text' as const, text: 'The conversation clears when this reply ends.' }],
       };
     },
   );

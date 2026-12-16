@@ -7,6 +7,7 @@ import { expect, it } from 'vitest';
 
 import type { JarvisEvent } from '../../wrapper/events.ts';
 import { readStandingForms, STANDING_FORMS } from '../../wrapper/forms.ts';
+import { Frames } from '../../wrapper/frames.ts';
 import { Store } from '../../wrapper/store.ts';
 
 it('writes all the events of a replay or none of them', () => {
@@ -100,4 +101,36 @@ it('keeps the secrets and the cards waiting for one that were kept while they we
   const store = new Store(path);
   expect(store.extensions().secrets).toEqual([{ name: 'NOTION_TOKEN', setAt: 7 }]);
   expect(readStandingForms(store.setting(STANDING_FORMS)).map((form) => form.after)).toEqual([{ kind: 'secrets' }]);
+});
+
+it('starts on the spaces and frames kept before frames belonged to replies, and shows none of them', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'jarvis-events-')), 'jarvis.sqlite');
+  new Store(path);
+  const db = new DatabaseSync(path);
+  db.exec(`
+    CREATE TABLE spaces (name TEXT PRIMARY KEY, updated_at TEXT NOT NULL);
+    CREATE TABLE frames (id TEXT PRIMARY KEY, space TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE marks (id TEXT PRIMARY KEY, space TEXT NOT NULL, data TEXT NOT NULL, unread INTEGER NOT NULL);
+  `);
+  db.prepare('INSERT INTO spaces (name, updated_at) VALUES (?, ?)').run('weather', 'now');
+  db.prepare('INSERT INTO frames (id, space, data, updated_at) VALUES (?, ?, ?, ?)').run(
+    'f-0000000a',
+    'weather',
+    JSON.stringify({ id: 'f-0000000a', title: '天気', html: '<p>晴</p>', hosts: [] }),
+    'now',
+  );
+  db.prepare('INSERT INTO events (conversation_id, seq, at, data) VALUES (?, ?, ?, ?)').run(
+    'c',
+    1,
+    'now',
+    JSON.stringify({ type: 'frame', turnId: 't', frameId: 'f-0000000a', title: '天気', space: 'weather' }),
+  );
+  db.close();
+  const frames = new Frames(new Store(path));
+  expect(frames.get('f-0000000a')).toBeNull();
+  const kept = frames.add({ title: '雨', html: '<p>雨</p>' });
+  expect(frames.get(kept.id)).toEqual(kept);
+  const old = new DatabaseSync(path);
+  expect(old.prepare('SELECT COUNT(*) AS n FROM frames').get()).toEqual({ n: 1 });
+  old.close();
 });

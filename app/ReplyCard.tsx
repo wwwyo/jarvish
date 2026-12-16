@@ -1,23 +1,19 @@
 import { Button } from '@ui-sdk/react/button';
-import { AppWindow, X } from 'lucide-react';
-import { type MouseEvent, type UIEvent, useLayoutEffect, useRef } from 'react';
+import { X } from 'lucide-react';
+import { type MouseEvent, type UIEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { textPieces } from '../src/links.ts';
 import type { Reply } from './conversation.ts';
+import type { FrameFetcher } from './frame-bridge.ts';
+import { Frame } from './Frame.tsx';
 import type { Messages } from './i18n/index.ts';
 import { LinkedText } from './LinkedText.tsx';
 import { SnippetCard } from './SnippetCard.tsx';
 
-export interface ReplySpace {
-  space: string;
-  title: string;
-}
-
-export function replySpaces(reply: Reply): ReplySpace[] {
-  const seen = new Map<string, ReplySpace>();
-  for (const part of reply.parts)
-    if (part.type === 'frame') seen.set(part.space, { space: part.space, title: part.title });
-  return [...seen.values()];
+export interface ReplyFrames {
+  load(frameId: string): Promise<{ title: string; html: string } | null>;
+  fetch: FrameFetcher | null;
+  say(text: string): void;
 }
 
 const FOOT_SLACK = 24;
@@ -43,10 +39,28 @@ function useFollowFoot(content: unknown) {
   return { box, onScroll };
 }
 
-export function ReplyParts({ reply, t }: { reply: Reply; t: Messages }) {
+function ReplyFrame({ frameId, title, frames }: { frameId: string; title: string; frames: ReplyFrames }) {
+  const [html, setHtml] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    frames
+      .load(frameId)
+      .then((frame) => live && setHtml(frame?.html ?? null))
+      .catch(() => live && setHtml(null));
+    return () => {
+      live = false;
+    };
+  }, [frameId, frames]);
+  if (html === null) return null;
+  return <Frame frameId={frameId} title={title} html={html} fetch={frames.fetch} onSay={frames.say} />;
+}
+
+export function ReplyParts({ reply, t, frames }: { reply: Reply; t: Messages; frames: ReplyFrames | null }) {
   return reply.parts.map((part, index) => {
     const key = `${reply.id}-${index}`;
     if (part.type === 'snippet') return <SnippetCard key={key} text={part.text} t={t} />;
+    if (part.type === 'frame')
+      return frames ? <ReplyFrame key={key} frameId={part.frameId} title={part.title} frames={frames} /> : null;
     if (part.type !== 'text' || !part.text.trim()) return null;
     return (
       <p key={key}>
@@ -60,18 +74,17 @@ export function ReplyCard({
   reply,
   answering,
   t,
+  frames,
   onOpen,
-  onOpenSpace,
   onDismiss,
 }: {
   reply: Reply;
   answering: boolean;
   t: Messages;
+  frames: ReplyFrames | null;
   onOpen: () => void;
-  onOpenSpace: (space: ReplySpace) => void;
   onDismiss: () => void;
 }) {
-  const spaces = replySpaces(reply);
   const body = useFollowFoot(reply.parts);
   const open = (event: MouseEvent<HTMLElement>) => {
     const target = event.target instanceof Element ? event.target : null;
@@ -80,26 +93,8 @@ export function ReplyCard({
   return (
     <section className="reply" aria-label={t.replyLabel} aria-live="polite" aria-busy={answering} onClick={open}>
       <div ref={body.box} className="reply-body" onScroll={body.onScroll}>
-        <ReplyParts reply={reply} t={t} />
+        <ReplyParts reply={reply} t={t} frames={frames} />
       </div>
-      {spaces.length > 0 ? (
-        <div className="reply-spaces">
-          {spaces.map((space) => (
-            <Button
-              key={space.space}
-              type="button"
-              className="reply-space"
-              onClick={(event) => {
-                event.stopPropagation();
-                onOpenSpace(space);
-              }}
-            >
-              <AppWindow size={12} aria-hidden />
-              {space.title || space.space}
-            </Button>
-          ))}
-        </div>
-      ) : null}
       <Button
         type="button"
         className="icon-button reply-dismiss"

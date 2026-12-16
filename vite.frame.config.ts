@@ -11,7 +11,6 @@ export default defineConfig({
       formats: ['iife'],
       name: 'JarvisFrameRuntime',
       fileName: () => 'frame-runtime.js',
-      cssFileName: 'frame-runtime',
     },
   },
 });

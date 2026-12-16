@@ -1,5 +1,3 @@
-import type { Looking, Pointing } from '../src/edge-card.ts';
-
 export function inTypeBox(draft: string, hearing: string | null): string {
   return hearing ?? draft;
 }
@@ -27,8 +25,4 @@ export function refocusesOnClick(target: { closest(selector: string): unknown } 
 
 export function dropsLastImage(key: string, draft: string, images: number): boolean {
   return key === 'Backspace' && draft === '' && images > 0;
-}
-
-export function typedLooking(now: Looking, at: Pointing): Looking {
-  return { ...now, pointed: at.pointed, pointer: null };
 }

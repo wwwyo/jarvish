@@ -44,13 +44,10 @@ mod shared {
 
 use shared::{
     DATA_DIR_ENV, DATA_DIR_MACOS, DATA_DIR_OTHER, DEFAULT_PORT, DISPLAY_MOVED, ELSEWHERE,
-    FRAME_CSP, FRAME_IFRAME, SPACE_CLOSED, SPACE_NAME_MAX, SPACE_PREFIX,
+    FRAME_CSP, FRAME_IFRAME,
 };
 pub(crate) use shared::{PANEL, SETTINGS};
 
-use one_window::{Opened, open_once};
-
-const SPACE_PAGE: &str = "space.html";
 const MENU_BAR: f64 = 24.0;
 const PANEL_MIN: (f64, f64) = (120.0, 32.0);
 const PANEL_MAX: (f64, f64) = (720.0, 900.0);
@@ -146,66 +143,6 @@ fn open_web_link(url: String) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
-}
-
-#[tauri::command]
-async fn open_space(
-    app: AppHandle,
-    space: String,
-    title: Option<String>,
-    width: Option<f64>,
-) -> Result<(), String> {
-    let label = space_label(&space).ok_or("not a space name")?;
-    let title = title.filter(|title| !title.trim().is_empty());
-    let opened = open_once(
-        || app.get_webview_window(&label).is_some(),
-        || {
-            beside::make(
-                &app,
-                &label,
-                SPACE_PAGE,
-                title.as_deref().unwrap_or("Jarvis"),
-                width.unwrap_or(beside::SPACE_WIDTH),
-            )
-            .map(|_| ())
-        },
-    )?;
-    if opened == Opened::Made {
-        return Ok(());
-    }
-    if let (Some(title), Some(open)) = (&title, app.get_webview_window(&label)) {
-        open.set_title(title).map_err(|error| error.to_string())?;
-    }
-    bring_forward(&app, &label)
-}
-
-#[tauri::command]
-fn space_close(app: AppHandle, space: String) -> Result<(), String> {
-    let label = space_label(&space).ok_or("not a space name")?;
-    match app.get_webview_window(&label) {
-        Some(open) => open.destroy().map_err(|error| error.to_string()),
-        None => Ok(()),
-    }
-}
-
-#[tauri::command]
-fn space_open(app: AppHandle, space: String) -> Result<bool, String> {
-    let label = space_label(&space).ok_or("not a space name")?;
-    Ok(app.get_webview_window(&label).is_some())
-}
-
-fn space_label(space: &str) -> Option<String> {
-    let fits = (1..=SPACE_NAME_MAX).contains(&space.len())
-        && !space.starts_with('-')
-        && space
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
-    fits.then(|| format!("{SPACE_PREFIX}{space}"))
-}
-
-fn space_name(label: &str) -> Option<&str> {
-    let name = label.strip_prefix(SPACE_PREFIX)?;
-    space_label(name).map(|_| name)
 }
 
 #[tauri::command]
@@ -600,9 +537,7 @@ fn main() {
         .manage(eval::EvalRuns::default())
         .manage(listen::KitDownload::default())
         .manage(link::Link::default())
-        .manage(looking::Clicked::default())
         .manage(looking::Shown::default())
-        .manage(pointing::Points::default())
         .invoke_handler(tauri::generate_handler![
             connection,
             link::wrapper_fetch,
@@ -610,15 +545,11 @@ fn main() {
             link::unfollow_wrapper,
             open_link,
             open_web_link,
-            open_space,
             beside::open_context,
             beside::fit_beside,
-            space_close,
-            space_open,
             looking::looking,
             looking::show_card,
             pointing::pointed,
-            pointing::point_answer,
             show_settings,
             place_panel,
             lower_panel,
@@ -654,22 +585,9 @@ fn main() {
             dictation::dictation_field_replace
         ])
         .on_window_event(|window, event| {
-            let api = match event {
-                WindowEvent::CloseRequested { api, .. } => api,
-                WindowEvent::Focused(true) if space_name(window.label()).is_some() => {
-                    window.state::<looking::Clicked>().note(window.label());
-                    return;
-                }
-                WindowEvent::Destroyed => {
-                    window.state::<looking::Clicked>().forget(window.label());
-                    return;
-                }
-                _ => return,
-            };
-            if let Some(name) = space_name(window.label()) {
-                let _ = window.app_handle().emit(SPACE_CLOSED, name.to_string());
+            let WindowEvent::CloseRequested { api, .. } = event else {
                 return;
-            }
+            };
             if window.label() == beside::CONTEXT {
                 return;
             }
@@ -677,10 +595,7 @@ fn main() {
                 window.app_handle().state::<listen::Ear>().record(None);
                 return;
             }
-            if window.label() == SETTINGS
-                || window.label() == edge::ACTIONS
-                || window.label() == edge::SPACES
-            {
+            if window.label() == SETTINGS || window.label() == edge::ACTIONS {
                 api.prevent_close();
                 let _ = window.hide();
                 return;
@@ -691,13 +606,11 @@ fn main() {
             let handle = app.handle().clone();
             notch::watch_elsewhere(move || {
                 let _ = handle.emit_to(PANEL, ELSEWHERE, ());
-                let _ = handle.emit_to(edge::SPACES, ELSEWHERE, ());
                 let _ = handle.emit_to(edge::ACTIONS, ELSEWHERE, ());
             });
             let handle = app.handle().clone();
             notch::follow_display(app.handle().clone(), move || {
                 let _ = handle.emit_to(PANEL, DISPLAY_MOVED, ());
-                let _ = handle.emit_to(edge::SPACES, DISPLAY_MOVED, ());
                 let _ = handle.emit_to(edge::ACTIONS, DISPLAY_MOVED, ());
             });
             edge::watch_edges(app.handle().clone());
@@ -746,8 +659,7 @@ mod tests {
 
     use super::{
         Area, END_MARK, LoginShell, PANEL_MAX, PANEL_MIN, PATH_MARK, Placement, bundled_wrapper,
-        link_allowed, marked_path, placed, said, space_label, space_name, web_link_allowed,
-        wrapper_path,
+        link_allowed, marked_path, placed, said, web_link_allowed, wrapper_path,
     };
 
     #[test]
@@ -876,31 +788,6 @@ mod tests {
         assert_eq!(x, 1440.0 + (800.0 - PANEL_MAX.0) / 2.0);
         let (size, _) = placed(Placement::Notch, area, 1.0, (0.0, f64::NAN));
         assert_eq!(size, PANEL_MIN);
-    }
-
-    #[test]
-    fn names_a_window_per_space_by_the_same_rule_as_the_wrapper() {
-        assert_eq!(
-            space_label("tokyo-weather").as_deref(),
-            Some("space-tokyo-weather")
-        );
-        assert_eq!(
-            space_label("v-0a1b2c3d").as_deref(),
-            Some("space-v-0a1b2c3d")
-        );
-        assert_eq!(
-            space_label(&"a".repeat(40)).map(|label| label.len()),
-            Some(46)
-        );
-        for bad in ["", "-x", "Tokyo", "a b", "a/b", "日本", &"a".repeat(41)] {
-            assert_eq!(space_label(bad), None, "{bad}");
-        }
-        assert_eq!(space_name("space-tokyo-weather"), Some("tokyo-weather"));
-        assert_eq!(space_name("main"), None);
-        assert_eq!(space_name("settings"), None);
-        assert_eq!(space_name("spaces"), None);
-        assert_eq!(space_name("space-"), None);
-        assert_eq!(space_name("space-Bad"), None);
     }
 
     #[test]

@@ -41,7 +41,7 @@ export const DRIVER_PREFIX = 'mac_';
 export const DRIVER_SESSION = 'jarvis';
 export const PROVISIONAL = 'jarvis/provisional';
 export const NOTHING_SEEN =
-  "Nothing in another app was noted when the user last spoke: the pointer was on Jarvis's own windows, or no other app was in front. If they pointed at a space, read it with frame_read or space_read.";
+  "Nothing in another app was noted when the user last spoke: the pointer was on Jarvis's own windows, or no other app was in front.";
 export const NOTHING_READ = 'Nothing in that window has text. Call again with image true to see it.';
 export const PARTIAL =
   'Only part of this window could be read. If what the user points at is not in around, call again with image true.';

@@ -2,7 +2,7 @@ import type { Words } from './words/index.ts';
 
 export const JARVIS_MCP = 'jarvis';
 
-const DRAWS = new Set(['frame_add', 'frame_change', 'frame_remove', 'conversation_react']);
+const DRAWS = new Set(['frame_add', 'conversation_react']);
 
 export function drawsOnPanel(name: string): boolean {
   const prefix = `mcp__${JARVIS_MCP}__`;
@@ -69,7 +69,6 @@ function jarvisLabel(tool: string, raw: (key: string) => string, w: Words): stri
   if (tool.startsWith('mac_browser_')) return l.browser;
   if (tool.startsWith('mac_')) return l.mac;
   if (tool.startsWith('frame_')) return l.frame;
-  if (tool === 'space_list' || tool === 'space_read') return l.spaces;
   if (tool.startsWith('vocabulary_')) return l.vocabulary;
   if (tool === 'settings_open') return l.settings;
   if (tool === 'conversation_clear') return l.clear;

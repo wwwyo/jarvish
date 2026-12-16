@@ -11,21 +11,14 @@
     "settings": "settings",
     "context": "context",
     "eval": "eval",
-    "spaces": "spaces",
-    "spacePrefix": "space-",
-    "spaceNameMax": 40,
-    "contextWidth": 400,
-    "spaceWidth": 680,
-    "spaceHeight": 720
+    "contextWidth": 400
   },
   "events": {
-    "spaceClosed": "space-closed",
     "elsewhere": "elsewhere",
     "displayMoved": "display-moved",
     "edgeNear": "edge-near",
     "voiceChanged": "voice-changed",
     "evalRecorded": "eval-recorded",
-    "spacePoint": "space-point",
     "pointerAt": "pointer-at",
     "carrying": "carrying",
     "dictationHeld": "dictation-held"

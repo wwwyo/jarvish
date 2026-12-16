@@ -1,6 +1,5 @@
 import type { HeldKey } from '../../src/dictation-key.ts';
 import type { Effort } from '../../src/effort.ts';
-import type { CanvasTool } from '../canvas.ts';
 import type { FactKind } from '../wrapper.ts';
 import type { Messages } from './en.ts';
 
@@ -18,7 +17,6 @@ const HELD_KEY_NAMES: Record<HeldKey, string> = {
 
 export const ja: Messages = {
   panelTitle: 'Jarvis',
-  spaceTitle: 'Jarvis のフレーム',
   settingsTitle: 'Jarvis の設定',
 
   exchangeLabel: '直近のやりとり',
@@ -103,10 +101,6 @@ export const ja: Messages = {
     })[id] ?? null,
   contextGroup: (group) => ({ mcp: 'MCP', memory: 'メモリ', skill: 'スキル', agent: 'エージェント' })[group],
 
-  spacesLabel: 'スペース',
-  spacesSearch: '探す',
-  spacesDelete: '削除',
-
   actionsLabel: 'インボックス',
   actionsPin: '開いたままにする',
   actionsAsking: 'あなたへの確認',
@@ -140,21 +134,6 @@ export const ja: Messages = {
   noticePermission: 'Mac の許可が必要です',
   noticeDismiss: '閉じる',
   openInBrowser: 'ブラウザで開く',
-
-  canvasTools: '道具',
-  canvasTool: (tool: CanvasTool) =>
-    ({
-      operate: '操作',
-      selection: '選択',
-      hand: '手のひら',
-      pen: 'ペン',
-      rect: '四角',
-      ellipse: '丸',
-      diamond: 'ひし形',
-      arrow: '矢印',
-      text: '文字',
-    })[tool],
-  spaceEmpty: 'Jarvis が見せるものはここに出ます。',
 
   settingsSections: '設定の項目',
   settingsConnecting: 'Jarvis につないでいます…',

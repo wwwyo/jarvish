@@ -62,13 +62,10 @@ describe('hover in a window that is not in front', () => {
     for (const page of pages) expect(readFileSync(new URL(page, APP), 'utf8')).toContain('followPointer();');
   });
 
-  it.each(['main', 'actions', 'spaces'])(
-    'takes the first click in the %s window, which sits over other apps',
-    (label) => {
-      const config = JSON.parse(readFileSync(new URL('../../src-tauri/tauri.conf.json', import.meta.url), 'utf8')) as {
-        app: { windows: { label: string; acceptFirstMouse?: boolean }[] };
-      };
-      expect(config.app.windows.find((it) => it.label === label)?.acceptFirstMouse).toBe(true);
-    },
-  );
+  it.each(['main', 'actions'])('takes the first click in the %s window, which sits over other apps', (label) => {
+    const config = JSON.parse(readFileSync(new URL('../../src-tauri/tauri.conf.json', import.meta.url), 'utf8')) as {
+      app: { windows: { label: string; acceptFirstMouse?: boolean }[] };
+    };
+    expect(config.app.windows.find((it) => it.label === label)?.acceptFirstMouse).toBe(true);
+  });
 });
