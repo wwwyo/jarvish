@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { APP_ID, APP_NAME } from '../../src/desktop.ts';
+import { MAX_IMAGE_BASE64 } from '../../src/images.ts';
 import type { Selection } from '../field.ts';
 import type { Driver, DriverContent } from './cua.ts';
 import type { Decision } from './policy.ts';
@@ -34,7 +35,7 @@ const listedSchema = z.object({
     }),
   ),
 });
-type Listed = z.output<typeof listedSchema>['windows'][number];
+export type Listed = z.output<typeof listedSchema>['windows'][number];
 
 const rowSchema = z.object({
   role: z.string().catch(''),
@@ -65,9 +66,17 @@ export interface ScreenSnapshot {
 
 export type Snapshotted = { ok: true; snapshot: ScreenSnapshot | null } | { ok: false; message: string };
 
-export type Snapshot = () => Promise<Snapshotted>;
+export interface Target {
+  window: Listed;
+  pointer: Point | null;
+}
 
-type Aimed = { ok: true; pointer: Point | null } | { ok: false; message: string };
+export type Targeted = { ok: true; target: Target | null } | { ok: false; message: string };
+
+export interface Snapshot {
+  target(): Promise<Targeted>;
+  take(): Promise<Snapshotted>;
+}
 
 export interface Reader {
   driver: Driver;
@@ -75,37 +84,38 @@ export interface Reader {
   selection: Selection;
 }
 
-export function snapshotFor(reader: Reader, look: Decision): Snapshot {
-  if (look === 'allow') {
-    const taken = pointerOf(reader.driver).then((aimed) => takeSnapshot(reader, aimed));
-    return () => taken;
-  }
-  const aimed = look === 'ask' ? pointerOf(reader.driver) : null;
+export function snapshotFor(reader: Reader, pointer: Point, look: Decision): Snapshot {
+  let aimed: Promise<Targeted> | null = null;
   let taken: Promise<Snapshotted> | null = null;
-  return () => (taken ??= (aimed ?? pointerOf(reader.driver)).then((at) => takeSnapshot(reader, at)));
+  const target = () => (aimed ??= aim(reader, pointer));
+  const take = () =>
+    (taken ??= target().then((targeted) =>
+      targeted.ok && targeted.target
+        ? read(reader, targeted.target)
+        : targeted.ok
+          ? { ok: true, snapshot: null }
+          : targeted,
+    ));
+  if (look === 'allow') void take();
+  if (look === 'ask') void target();
+  return { target, take };
 }
 
-async function pointerOf(driver: Driver): Promise<Aimed> {
-  try {
-    const cursor = await driver.call('get_cursor_position', {});
-    if (!cursor.ok) return { ok: false, message: cursor.message };
-    const pointer = pointSchema.safeParse(cursor.structured);
-    return { ok: true, pointer: pointer.success ? pointer.data : null };
-  } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : String(error) };
-  }
-}
-
-async function takeSnapshot({ driver, ownPids, selection }: Reader, aimed: Aimed): Promise<Snapshotted> {
-  if (!aimed.ok) return aimed;
+async function aim({ driver, ownPids }: Reader, pointer: Point): Promise<Targeted> {
   try {
     const listed = await driver.call('list_windows', {});
     if (!listed.ok) return { ok: false, message: listed.message };
     const windows = listedSchema.safeParse(listed.structured);
     if (!windows.success) return { ok: false, message: textOf(listed.content) || 'Cua Driver listed no windows.' };
-    const target = meant(windows.data.windows, aimed.pointer, ownPids);
-    if (!target) return { ok: true, snapshot: null };
-    const selected = selection(target.window.pid).catch(() => null);
+    return { ok: true, target: meant(windows.data.windows, pointer, ownPids) };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+async function read({ driver, selection }: Reader, target: Target): Promise<Snapshotted> {
+  try {
+    const selected = selection(target.window.pid, target.window.bounds).catch(() => null);
     const state = await driver.call('get_window_state', {
       session: SNAPSHOT_SESSION,
       pid: target.window.pid,
@@ -116,17 +126,20 @@ async function takeSnapshot({ driver, ownPids, selection }: Reader, aimed: Aimed
     });
     if (!state.ok) return { ok: false, message: state.message };
     if (state.isError) return { ok: false, message: textOf(state.content) || 'Cua Driver could not read the window.' };
-    const read = stateSchema.safeParse(state.structured ?? {});
-    const rows = read.success ? [...read.data.elements, ...read.data.observations].flatMap(rowOf) : [];
+    const parsed = stateSchema.safeParse(state.structured ?? {});
+    const rows = parsed.success ? [...parsed.data.elements, ...parsed.data.observations].flatMap(rowOf) : [];
     const image = state.content.find(
       (part): part is { type: 'image'; data: string; mimeType: string } =>
-        part.type === 'image' && typeof part.data === 'string' && typeof part.mimeType === 'string',
+        part.type === 'image' &&
+        typeof part.data === 'string' &&
+        typeof part.mimeType === 'string' &&
+        part.data.length <= MAX_IMAGE_BASE64,
     );
     return {
       ok: true,
       snapshot: {
         app: target.window.app_name,
-        window: target.window.title?.trim() || null,
+        window: titleOf(target.window),
         pointer: target.pointer,
         selected: (await selected)?.trim() || null,
         rows,
@@ -136,6 +149,10 @@ async function takeSnapshot({ driver, ownPids, selection }: Reader, aimed: Aimed
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) };
   }
+}
+
+export function titleOf(window: Listed): string | null {
+  return window.title?.trim() || null;
 }
 
 export function meant(
@@ -183,7 +200,7 @@ export function lookedAt(snapshot: ScreenSnapshot): {
   const around: { role: string; text: string }[] = [];
   let cut = (snapshot.selected?.length ?? 0) > MAX_SNAPSHOT_TEXT;
   const selected = snapshot.selected?.slice(0, MAX_SNAPSHOT_TEXT);
-  let used = selected?.length ?? 0;
+  let used = under.reduce((sum, row) => sum + row.text.length, selected?.length ?? 0);
   for (const row of ordered) {
     if (used + row.text.length > MAX_SNAPSHOT_TEXT) {
       cut = true;

@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import { type EdgeCard, type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
+import { type EdgeCard, type Looking, LOOKING_AT_NOTHING, type ScreenPoint } from '../src/edge-card.ts';
 import type { Effort } from '../src/effort.ts';
 import type { PromptImage, SentImage } from '../src/images.ts';
 import type { Pointed } from '../src/pointed.ts';
@@ -186,7 +186,7 @@ export class Conversations {
       looking?: string | null;
       card?: EdgeCard | null;
       pointed?: Pointed | null;
-      otherApp?: boolean;
+      pointer?: ScreenPoint | null;
       snapshot?: Snapshot | null;
       images?: readonly SentImage[];
       prompt?: string;
@@ -207,7 +207,7 @@ export class Conversations {
           space: from.looking ?? null,
           card: from.card ?? null,
           pointed: from.pointed ?? null,
-          otherApp: from.otherApp ?? false,
+          pointer: from.pointer ?? null,
         };
         let live = await this.#ensureLive(conversationId);
         const open =

@@ -6,6 +6,8 @@ import {
   type FieldCall,
   type FieldReplaced,
   type FieldText,
+  SELECTED_MAX_CHARACTERS,
+  type WindowBounds,
 } from '../src/field.ts';
 import { type Broadcaster, PanelCalls, type PanelFailed } from './app-calls.ts';
 
@@ -22,7 +24,7 @@ export const fieldAnswerBody = z.union([
       text: z.string().max(FIELD_MAX_CHARACTERS),
     }),
   }),
-  z.object({ selected: z.string().max(FIELD_MAX_CHARACTERS).nullable() }),
+  z.object({ selected: z.string().max(SELECTED_MAX_CHARACTERS).nullable() }),
   z.object({ replaced: z.enum(FIELD_REPLACED) }),
   z.object({ error: z.string().max(2_000) }),
 ]);
@@ -52,7 +54,7 @@ export interface FieldAccess {
   replace(text: string): Promise<FieldWrite>;
 }
 
-export type Selection = (pid: number) => Promise<string | null>;
+export type Selection = (pid: number, bounds: WindowBounds) => Promise<string | null>;
 
 export class Fields {
   readonly #calls: PanelCalls<'field-call', FieldCall, FieldReply>;
@@ -83,8 +85,8 @@ export class Fields {
   }
 
   selection(conversationId: string): Selection {
-    return async (pid) => {
-      const reply = await this.#calls.call(conversationId, { method: 'selected', pid });
+    return async (pid, bounds) => {
+      const reply = await this.#calls.call(conversationId, { method: 'selected', pid, bounds });
       return reply.ok && 'selected' in reply ? reply.selected : null;
     };
   }

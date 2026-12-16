@@ -10,7 +10,7 @@ import type { Words } from '../words/index.ts';
 import type { Driver, DriverAnswer, DriverContent, DriverTools } from './cua.ts';
 import type { CliResult } from './open.ts';
 import type { ActionKind, Policy } from './policy.ts';
-import { lookedAt, type Snapshot } from './snapshot.ts';
+import { lookedAt, type Snapshot, titleOf } from './snapshot.ts';
 
 export interface ControlSetup {
   driver: Driver;
@@ -258,11 +258,16 @@ function registerScreenLook(server: McpServer, control: Control, look: ScreenLoo
       inputSchema: { image: z.boolean().optional().describe('A picture of it, when its text does not say enough') },
     },
     async ({ image = false }): Promise<ToolResult> => {
-      const take = look.snapshot();
-      if (!take) return success(NOTHING_SEEN);
-      const refusal = await control.gate('look', words().step.lookAt(image));
+      const held = look.snapshot();
+      if (!held) return success(NOTHING_SEEN);
+      if (control.forbids('look')) return failure(FORBIDDEN);
+      const targeted = await held.target();
+      if (!targeted.ok) return failure(targeted.message);
+      if (!targeted.target) return success(NOTHING_SEEN);
+      const { window } = targeted.target;
+      const refusal = await control.gate('look', words().step.lookAt(window.app_name, titleOf(window), image));
       if (refusal) return failure(refusal);
-      const taken = await take();
+      const taken = await held.take();
       if (!taken.ok) return failure(taken.message);
       const { snapshot } = taken;
       if (!snapshot) return success(NOTHING_SEEN);
@@ -363,6 +368,10 @@ class Control {
       RUNS.set(this.#deps.driver, state);
     }
     return state;
+  }
+
+  forbids(kind: ActionKind): boolean {
+    return this.#deps.policy[kind] === 'deny';
   }
 
   async gate(kind: ActionKind, step: string | null, detail?: string): Promise<string | null> {

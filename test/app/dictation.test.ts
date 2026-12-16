@@ -194,8 +194,8 @@ describe("the panel's answer when Jarvis reads or rewrites the field", () => {
         calls.push('read');
         return { app: 'Slack', pid: 41, text: '下書き' };
       },
-      selected: async (pid) => {
-        calls.push(`selected ${pid}`);
+      selected: async (pid, bounds) => {
+        calls.push(`selected ${pid} ${bounds.x},${bounds.y} ${bounds.width}x${bounds.height}`);
         return pid === 41 ? '選んだ文' : null;
       },
       replace: async (pid, expected, text) => {
@@ -222,13 +222,16 @@ describe("the panel's answer when Jarvis reads or rewrites the field", () => {
     expect(await answerFieldCall({ method: 'read' }, untrusted)).toEqual({ error: 'needs accessibility' });
   });
 
-  it('reads the selection of the app the wrapper names, whatever has the keyboard focus', async () => {
+  it('reads the selection of the app and window the wrapper names, whatever has the keyboard focus', async () => {
     const calls: string[] = [];
-    expect(await answerFieldCall({ method: 'selected', pid: 41 }, parts(password, calls))).toEqual({
+    const bounds = { x: 100, y: 50, width: 800, height: 600 };
+    expect(await answerFieldCall({ method: 'selected', pid: 41, bounds }, parts(password, calls))).toEqual({
       selected: '選んだ文',
     });
-    expect(await answerFieldCall({ method: 'selected', pid: 7 }, parts(slack, calls))).toEqual({ selected: null });
-    expect(calls).toEqual(['selected 41', 'selected 7']);
+    expect(await answerFieldCall({ method: 'selected', pid: 7, bounds }, parts(slack, calls))).toEqual({
+      selected: null,
+    });
+    expect(calls).toEqual(['selected 41 100,50 800x600', 'selected 7 100,50 800x600']);
   });
 
   it('passes the rewrite to the native side and answers with its word, or with its error', async () => {

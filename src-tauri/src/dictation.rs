@@ -24,6 +24,38 @@ const TEXT_ROLES: &[&str] = &["AXTextField", "AXTextArea", "AXComboBox", "AXSear
 const SECURE: &str = "AXSecureTextField";
 const PIECE_UNITS: usize = 16;
 pub const MAX_FIELD_CHARACTERS: usize = 200_000;
+pub const MAX_SELECTED_CHARACTERS: usize = 12_000;
+/// Accessibility and Cua Driver may round a window's frame apart by a point.
+const SAME_WINDOW_POINTS: f64 = 1.0;
+
+/// A window's frame in points, counted down from the top-left of the main display, as Accessibility and Cua Driver
+/// both give it.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct WindowBounds {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl WindowBounds {
+    fn same(self, other: Self) -> bool {
+        [
+            (self.x, other.x),
+            (self.y, other.y),
+            (self.width, other.width),
+            (self.height, other.height),
+        ]
+        .iter()
+        .all(|(a, b)| (a - b).abs() <= SAME_WINDOW_POINTS)
+    }
+}
+
+/// The selected text of an app's focused element and the frame of the window that holds it.
+pub struct Selected {
+    pub text: String,
+    pub window: Option<WindowBounds>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -163,13 +195,21 @@ pub fn within_units(text: &str, max: usize) -> &str {
     text
 }
 
-fn selected_of(pid: i32, own: u32, selected: impl FnOnce() -> Option<String>) -> Option<String> {
+/// The selection only when it is in the window `window`: an app's focused element may sit in another of its windows.
+fn selected_of(
+    pid: i32,
+    own: u32,
+    window: WindowBounds,
+    selected: impl FnOnce() -> Option<Selected>,
+) -> Option<String> {
     if pid <= 0 || u32::try_from(pid).is_ok_and(|pid| pid == own) {
         return None;
     }
     selected()
+        .filter(|selected| selected.window.is_some_and(|held| held.same(window)))
+        .map(|selected| selected.text)
         .filter(|text| !text.trim().is_empty())
-        .map(|text| within_units(&text, MAX_FIELD_CHARACTERS).to_owned())
+        .map(|text| within_units(&text, MAX_SELECTED_CHARACTERS).to_owned())
 }
 
 /// Fields store line breaks their own way (`\r\n`, `\r`), so text is compared with every break as `\n`.
@@ -274,16 +314,18 @@ pub async fn dictation_field_read(window: WebviewWindow) -> Result<Option<FieldT
         .map_err(|error| error.to_string())?
 }
 
-/// The text selected in the element that has the focus in the app `pid`, read through Accessibility with no key
-/// sent and the clipboard untouched. Never Jarvis's own text or a password field's.
+/// The text selected in the element that has the focus in the app `pid`, when that element is in the window at
+/// `bounds`, read through Accessibility with no key sent and the clipboard untouched. Never Jarvis's own text or a
+/// password field's.
 #[tauri::command]
 pub async fn dictation_field_selected(
     window: WebviewWindow,
     pid: i32,
+    bounds: WindowBounds,
 ) -> Result<Option<String>, String> {
     from_panel(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
-        selected_of(pid, std::process::id(), || mac::selected_text(pid))
+        selected_of(pid, std::process::id(), bounds, || mac::selected_text(pid))
     })
     .await
     .map_err(|error| error.to_string())
@@ -318,13 +360,13 @@ mod mac {
         AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType,
     };
     use objc2_core_foundation::{
-        CFBoolean, CFIndex, CFNumber, CFRange, CFRetained, CFString, CFType,
+        CFBoolean, CFIndex, CFNumber, CFRange, CFRetained, CFString, CFType, CGPoint, CGSize,
     };
     use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventTapLocation};
 
     use super::{
-        Destination, FieldText, Focused, Kind, MAX_FIELD_CHARACTERS, Rewrite, SECURE, SendKey,
-        before_write, carried, kind_of, pieces, seen, too_long, took, units,
+        Destination, FieldText, Focused, Kind, MAX_FIELD_CHARACTERS, Rewrite, SECURE, Selected,
+        SendKey, WindowBounds, before_write, carried, kind_of, pieces, seen, too_long, took, units,
     };
     use crate::line_log::LineLog;
 
@@ -586,7 +628,7 @@ mod mac {
         }))
     }
 
-    pub fn selected_text(pid: i32) -> Option<String> {
+    pub fn selected_text(pid: i32) -> Option<Selected> {
         if !unsafe { AXIsProcessTrusted() } {
             return None;
         }
@@ -596,7 +638,31 @@ mod mac {
         if text(&element, "AXSubrole").as_deref() == Some(SECURE) {
             return None;
         }
-        text(&element, "AXSelectedText")
+        Some(Selected {
+            text: text(&element, "AXSelectedText")?,
+            window: attribute(&element, "AXWindow")
+                .and_then(|window| window.downcast::<AXUIElement>().ok())
+                .and_then(|window| frame_of(&window)),
+        })
+    }
+
+    fn frame_of(window: &AXUIElement) -> Option<WindowBounds> {
+        let position = attribute(window, "AXPosition")?
+            .downcast::<AXValue>()
+            .ok()?;
+        let size = attribute(window, "AXSize")?.downcast::<AXValue>().ok()?;
+        let mut point = CGPoint::ZERO;
+        let mut extent = CGSize::ZERO;
+        let read = unsafe {
+            position.value(AXValueType::CGPoint, NonNull::from(&mut point).cast())
+                && size.value(AXValueType::CGSize, NonNull::from(&mut extent).cast())
+        };
+        read.then_some(WindowBounds {
+            x: point.x,
+            y: point.y,
+            width: extent.width,
+            height: extent.height,
+        })
     }
 
     pub fn replace_field(pid: i32, expected: &str, new: &str) -> Rewrite {
@@ -635,7 +701,7 @@ mod mac {
 
 #[cfg(not(target_os = "macos"))]
 mod mac {
-    use super::{Destination, FieldText, Rewrite, SendKey};
+    use super::{Destination, FieldText, Rewrite, Selected, SendKey};
 
     pub fn current() -> Destination {
         Destination::Jarvis
@@ -653,7 +719,7 @@ mod mac {
         Ok(None)
     }
 
-    pub fn selected_text(_pid: i32) -> Option<String> {
+    pub fn selected_text(_pid: i32) -> Option<Selected> {
         None
     }
 
@@ -675,19 +741,61 @@ mod tests {
         }
     }
 
+    const SHOWN: WindowBounds = WindowBounds {
+        x: 100.0,
+        y: 50.0,
+        width: 800.0,
+        height: 600.0,
+    };
+
+    fn picked(text: &str, window: Option<WindowBounds>) -> impl FnOnce() -> Option<Selected> {
+        let text = text.to_owned();
+        move || Some(Selected { text, window })
+    }
+
     #[test]
-    fn the_selection_is_never_read_from_jarvis_or_a_pid_that_is_none() {
-        let read = || Some("picked".to_owned());
-        assert_eq!(selected_of(42, 42, read), None);
-        assert_eq!(selected_of(0, 7, read), None);
-        assert_eq!(selected_of(-1, 7, read), None);
-        assert_eq!(selected_of(42, 7, read), Some("picked".into()));
+    fn the_selection_is_read_only_in_another_app() {
+        assert_eq!(
+            selected_of(42, 42, SHOWN, picked("picked", Some(SHOWN))),
+            None
+        );
+        assert_eq!(
+            selected_of(0, 7, SHOWN, picked("picked", Some(SHOWN))),
+            None
+        );
+        assert_eq!(
+            selected_of(-1, 7, SHOWN, picked("picked", Some(SHOWN))),
+            None
+        );
+        assert_eq!(
+            selected_of(42, 7, SHOWN, picked("picked", Some(SHOWN))),
+            Some("picked".into())
+        );
+    }
+
+    #[test]
+    fn the_selection_is_read_only_in_the_window_looked_at() {
+        let rounded = WindowBounds {
+            x: 100.5,
+            y: 49.5,
+            ..SHOWN
+        };
+        let other = WindowBounds { x: 400.0, ..SHOWN };
+        assert_eq!(
+            selected_of(42, 7, SHOWN, picked("picked", Some(rounded))),
+            Some("picked".into())
+        );
+        assert_eq!(
+            selected_of(42, 7, SHOWN, picked("picked", Some(other))),
+            None
+        );
+        assert_eq!(selected_of(42, 7, SHOWN, picked("picked", None)), None);
     }
 
     #[test]
     fn an_empty_selection_is_none() {
-        assert_eq!(selected_of(42, 7, || Some("  \n".into())), None);
-        assert_eq!(selected_of(42, 7, || None), None);
+        assert_eq!(selected_of(42, 7, SHOWN, picked("  \n", Some(SHOWN))), None);
+        assert_eq!(selected_of(42, 7, SHOWN, || None), None);
     }
 
     #[test]
@@ -695,10 +803,10 @@ mod tests {
         assert_eq!(within_units("a😀b", 2), "a");
         assert_eq!(within_units("a😀b", 3), "a😀");
         assert_eq!(within_units("short", 10), "short");
-        let long = "x".repeat(MAX_FIELD_CHARACTERS + 5);
+        let long = "x".repeat(MAX_SELECTED_CHARACTERS + 5);
         assert_eq!(
-            selected_of(42, 7, || Some(long)).map(|text| units(&text)),
-            Some(MAX_FIELD_CHARACTERS)
+            selected_of(42, 7, SHOWN, picked(&long, Some(SHOWN))).map(|text| units(&text)),
+            Some(MAX_SELECTED_CHARACTERS)
         );
     }
 

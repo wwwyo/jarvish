@@ -8,7 +8,7 @@ import type { IdleMinutes } from '../src/idle.ts';
 import type { SentImage } from '../src/images.ts';
 import type { InboxItem } from '../src/inbox.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
-import type { Pointed, PointedPart } from '../src/pointed.ts';
+import type { PointedPart } from '../src/pointed.ts';
 import type { ScheduleView, ScheduleWhen } from '../src/schedule.ts';
 import type { FrameBox } from '../src/ui/frame.ts';
 import type { Mark } from '../src/ui/mark.ts';
@@ -84,18 +84,13 @@ export function spaceOpen(space: string): Promise<boolean> {
 }
 
 export function looking(): Promise<Looking> {
-  return invoke<Omit<Looking, 'pointed' | 'otherApp'>>('looking')
-    .then((now) => ({ ...now, pointed: null, otherApp: false }))
+  return invoke<Omit<Looking, 'pointed' | 'pointer'>>('looking')
+    .then((now) => ({ ...now, pointed: null, pointer: null }))
     .catch(() => LOOKING_AT_NOTHING);
 }
 
-export function pointed(): Promise<Pointed | null> {
-  return invoke<Pointed | null>('pointed').catch(() => null);
-}
-
-export async function pointing(): Promise<Pointing> {
-  const inSpace = await pointed();
-  return { pointed: inSpace, otherApp: inSpace === null };
+export function pointing(): Promise<Pointing> {
+  return invoke<Pointing>('pointed').catch(() => ({ pointed: null, pointer: null }));
 }
 
 export function answerPoint(ask: number, answer: { frame: string; parts: PointedPart[] } | null): Promise<void> {
@@ -716,7 +711,7 @@ export class WrapperClient {
       looking: looking?.space,
       card: looking?.card,
       pointed: looking?.pointed,
-      otherApp: looking?.otherApp,
+      pointer: looking?.pointer,
       ...(images && images.length > 0
         ? { images: images.map(({ type, data, thumb }) => ({ type, data, thumb })) }
         : {}),

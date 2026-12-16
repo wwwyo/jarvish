@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { MAX_IMAGE_BASE64 } from '../../src/images.ts';
 import { ALLOW } from '../../wrapper/answers.ts';
 import type { DriverAnswer } from '../../wrapper/control/cua.ts';
 import type { Decision } from '../../wrapper/control/policy.ts';
@@ -45,16 +46,13 @@ interface Screen {
   pointer: { x: number; y: number };
   windows: object[];
   state?: object;
-  image?: boolean;
+  image?: boolean | string;
   fails?: string;
   selected?: string;
 }
 
 function answering(screen: Screen) {
   return (name: string): DriverAnswer | undefined => {
-    if (name === 'get_cursor_position') {
-      return { ok: true, content: [], structured: screen.pointer, isError: false };
-    }
     if (name === 'list_windows')
       return { ok: true, content: [], structured: { windows: screen.windows }, isError: false };
     if (name === 'get_window_state') {
@@ -62,7 +60,16 @@ function answering(screen: Screen) {
         return { ok: true, content: [{ type: 'text', text: screen.fails }], structured: null, isError: true };
       return {
         ok: true,
-        content: screen.image === false ? [] : [{ type: 'image', data: 'AAEC', mimeType: 'image/jpeg' }],
+        content:
+          screen.image === false
+            ? []
+            : [
+                {
+                  type: 'image',
+                  data: typeof screen.image === 'string' ? screen.image : 'AAEC',
+                  mimeType: 'image/jpeg',
+                },
+              ],
         structured: { snapshot_id: 's1', ...(screen.state ?? SAFARI_STATE) },
         isError: false,
       };
@@ -94,11 +101,15 @@ async function looking(screen: Screen, lookPolicy: Decision = 'allow') {
     },
   });
   const s = current;
-  const send = (text: string, key: string, otherApp?: boolean) =>
+  const send = (text: string, key: string, pointing?: boolean) =>
     s.app.request('/conversations/c1/messages', {
       method: 'POST',
       headers: clientHeaders(),
-      body: JSON.stringify({ text, key, ...(otherApp === undefined ? {} : { otherApp }) }),
+      body: JSON.stringify({
+        text,
+        key,
+        ...(pointing === undefined ? {} : { pointer: pointing ? screen.pointer : null }),
+      }),
     });
   const client = async () => {
     const context = harness.contexts[0];
@@ -126,16 +137,18 @@ async function looking(screen: Screen, lookPolicy: Decision = 'allow') {
   };
   const read = (name: string) => driver.calls.filter((call) => call.name === name);
   const selections: number[] = [];
+  const selectedIn: object[] = [];
   s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
     if (event.type !== 'field-call' || event.call.method !== 'selected') return;
     selections.push(event.call.pid);
+    selectedIn.push(event.call.bounds);
     void s.app.request(`/conversations/c1/field-calls/${event.callId}`, {
       method: 'POST',
       headers: clientHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify({ selected: screen.selected ?? null }),
     });
   });
-  return { s, harness, send, look, read, selections };
+  return { s, harness, send, look, read, selections, selectedIn };
 }
 
 describe('screen_look: the window the user meant, as Cua Driver read it when they finished speaking', () => {
@@ -168,13 +181,14 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
   });
 
   it('reads the text selected in the window it reads, through the panel, without a key or the clipboard', async () => {
-    const { send, look, selections } = await looking({
+    const { send, look, selections, selectedIn } = await looking({
       pointer: { x: 640, y: 310 },
       windows: [NOTES, JARVIS, SAFARI],
       selected: 'Retries are idempotent.',
     });
     await send('これ何？', 'k1', true);
     expect(selections).toEqual([4242]);
+    expect(selectedIn).toEqual([SAFARI.bounds]);
     const text = (await look()).content[0]?.text ?? '';
     expect(text).toContain('"selected":"Retries are idempotent."');
   });
@@ -199,6 +213,13 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
 
   it('says so when no picture was taken', async () => {
     const { send, look } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI], image: false });
+    await send('これ何？', 'k1', true);
+    expect((await look(true)).content[0]?.text).toBe(NO_PICTURE);
+  });
+
+  it('hands over no picture larger than an image the model takes', async () => {
+    const huge = 'A'.repeat(MAX_IMAGE_BASE64 + 4);
+    const { send, look } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI], image: huge });
     await send('これ何？', 'k1', true);
     expect((await look(true)).content[0]?.text).toBe(NO_PICTURE);
   });
@@ -229,10 +250,20 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
     expect(await look()).toEqual({ content: [{ type: 'text', text: message }], isError: true });
   });
 
-  it('reads nothing when the message did not come from the panel pointing at another app', async () => {
+  it('reads nothing when the message came with no pointer in another app, as when typed in the panel', async () => {
     const { send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI] });
     await send('これ何？', 'k1');
+    await send('これ何？', 'k2', false);
     expect((await look()).content[0]?.text).toBe(NOTHING_SEEN);
+    expect(read('list_windows')).toEqual([]);
+    expect(read('get_window_state')).toEqual([]);
+  });
+
+  it('shows no card when no window of another app was under the pointer or in front', async () => {
+    const { s, send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [JARVIS] }, 'ask');
+    await send('これ何？', 'k1', true);
+    expect((await look()).content[0]?.text).toBe(NOTHING_SEEN);
+    expect(eventsOf(s.store, 'c1').some((event) => event.type === 'action')).toBe(false);
     expect(read('get_window_state')).toEqual([]);
   });
 
@@ -253,24 +284,23 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
       content: [{ type: 'text', text: "The user's settings forbid this kind of step." }],
       isError: true,
     });
-    expect(read('get_cursor_position')).toEqual([]);
     expect(read('list_windows')).toEqual([]);
     expect(read('get_window_state')).toEqual([]);
     expect(selections).toEqual([]);
   });
 
-  it('reads the window only after the user allows it on the card when looking is set to ask', async () => {
+  it('names the window on the card and reads it only after the user allows it when looking is set to ask', async () => {
     const { s, send, look, read, selections } = await looking(
       { pointer: { x: 640, y: 310 }, windows: [NOTES, SAFARI], selected: 'picked' },
       'ask',
     );
     await send('これ何？', 'k1', true);
     expect(selections).toEqual([]);
-    expect(read('list_windows')).toEqual([]);
     expect(read('get_window_state')).toEqual([]);
     const looked = look();
     const action = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
     if (action.type !== 'action') throw new Error('no card');
+    expect(action.question).toContain('Safari の「Release notes」を読みます');
     expect(read('get_window_state')).toEqual([]);
     expect(selections).toEqual([]);
     await s.app.request(`/conversations/c1/answers/${action.actionId}`, {

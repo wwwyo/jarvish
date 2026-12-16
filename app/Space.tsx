@@ -117,7 +117,7 @@ export function Space() {
   const send = (text: string) => {
     void client
       ?.send(text, crypto.randomUUID(), {
-        looking: { space: SPACE || null, card: null, pointed: null, otherApp: false },
+        looking: { space: SPACE || null, card: null, pointed: null, pointer: null },
       })
       .catch(() => undefined);
   };

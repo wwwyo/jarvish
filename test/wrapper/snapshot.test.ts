@@ -63,4 +63,20 @@ describe('what a held window gives the model', () => {
       lookedAt({ app: 'Notes', window: null, pointer: null, selected: null, rows: [], image: null }),
     ).not.toHaveProperty('selected');
   });
+
+  it('counts the text under the pointer toward the limit too', () => {
+    const at = { role: 'AXStaticText', text: 'x'.repeat(900), frame: { x: 0, y: 0, w: 10, h: 10 } };
+    const selected = 's'.repeat(MAX_SNAPSHOT_TEXT - 900);
+    const read = lookedAt({
+      app: 'Notes',
+      window: null,
+      pointer: { x: 5, y: 5 },
+      selected,
+      rows: [at],
+      image: null,
+    });
+    expect(read.under).toEqual([{ role: 'AXStaticText', text: at.text }]);
+    expect(read.around).toEqual([]);
+    expect(read.cut).toBe(true);
+  });
 });

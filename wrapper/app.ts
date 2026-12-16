@@ -102,7 +102,7 @@ const messageBody = z
     looking: spaceNameSchema.nullable().optional(),
     card: edgeCardSchema.nullable().optional(),
     pointed: pointedSchema.nullable().optional().catch(null),
-    otherApp: z.boolean().optional().catch(false),
+    pointer: z.object({ x: z.number().finite(), y: z.number().finite() }).nullable().optional().catch(null),
     images: z.array(sentImageSchema).max(MAX_IMAGES).optional(),
   })
   .refine((body) => body.text !== '' || (body.images?.length ?? 0) > 0);
@@ -507,12 +507,13 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/messages', async (c) => {
     const parsed = messageBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad message', 400);
-    const { text, key, voice, looking, card, pointed, otherApp, images } = parsed.data;
+    const { text, key, voice, looking, card, pointed, pointer, images } = parsed.data;
     const control = options.control;
     const snapshot =
-      otherApp && !pointed && control
+      pointer && !pointed && control
         ? snapshotFor(
             { driver: control.driver, ownPids: control.ownPids, selection: fields.selection(c.req.param('id')) },
+            pointer,
             control.policy.look,
           )
         : null;
@@ -521,7 +522,7 @@ export function createApp(options: AppOptions): Hono {
       looking,
       card,
       pointed,
-      otherApp,
+      pointer,
       snapshot,
       images,
     });
