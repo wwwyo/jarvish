@@ -1,5 +1,3 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { MAX_IMAGE_BASE64 } from '../../src/images.ts';
@@ -10,10 +8,10 @@ import { DRIVER_ELEMENT_LIMIT, SNAPSHOT_SESSION } from '../../wrapper/control/sn
 import { NO_PICTURE, NOTHING_READ, NOTHING_SEEN, PARTIAL, SCREEN_LOOK_TOOL } from '../../wrapper/control/tools.ts';
 import {
   clientHeaders,
+  connectRoles,
   eventsOf,
   fakeDriver,
   FakeHarness,
-  HOST,
   type Setup,
   setup,
   throughControl,
@@ -124,16 +122,7 @@ async function looking(screen: Screen, lookPolicy: Decision = 'allow') {
   const client = async () => {
     const context = harness.contexts[0];
     if (!context) throw new Error('no harness session');
-    const transport = new StreamableHTTPClientTransport(new URL(`http://${HOST}/mcp`), {
-      requestInit: { headers: { authorization: `Bearer ${context.mcp.token}` } },
-      fetch: async (input, init) => {
-        const request = new Request(input, init);
-        request.headers.set('host', HOST);
-        return await s.app.fetch(request);
-      },
-    });
-    const connected = new Client({ name: 'test', version: '0' });
-    await connected.connect(transport);
+    const connected = await connectRoles(s.app, context.mcp.token);
     return throughControl(connected, s.jarvisControl, context);
   };
   const look = async (image?: boolean) => {

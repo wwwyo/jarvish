@@ -34,10 +34,9 @@ import { type Inbox, inboxRoutes } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
 import type { LegacyHeaderSecrets } from './legacy-header-secrets.ts';
 import type { Inspect } from './mcp-inspect.ts';
-import { type McpOAuth, signInNotice } from './mcp-oauth.ts';
+import { isSignInNeeded, type McpOAuth, signInNotice } from './mcp-oauth.ts';
 import { handleMcp, type Passes } from './mcp.ts';
 import { memoryRoutes, type MemorySetup } from './memory/routes.ts';
-import type { OwnerServers } from './owner-servers.ts';
 import { type SecretsKeychain, secretsKeychain } from './secrets.ts';
 import { ledger, type LedgerDeps, ledgerRoutes } from './setting-ledger.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
@@ -66,7 +65,6 @@ export interface AppOptions {
   skillsFolder?: string;
   control?: ControlSetup;
   passes?: Passes;
-  owners?: OwnerServers;
   signIn?: Pick<ClaudeSignIn, 'status' | 'start' | 'code'>;
   always?: Always;
   memory?: MemorySetup;
@@ -172,8 +170,8 @@ export function createApp(options: AppOptions): Hono {
 
   app.get('/health', (c) => c.json({ ok: true, build: BUILD }));
 
-  app.post('/mcp', (c) =>
-    handleMcp(c.req.raw, {
+  app.post('/mcp/:role', (c) =>
+    handleMcp(c.req.raw, c.req.param('role'), {
       conversations,
       spaces,
       frames,
@@ -187,7 +185,6 @@ export function createApp(options: AppOptions): Hono {
       secrets: options.secrets,
       control: options.control,
       ...(options.passes ? { passes: options.passes } : {}),
-      ...(options.owners ? { owners: options.owners } : {}),
       debug: options.debug,
       language: options.language,
       ...(options.assistant ? { assistant: options.assistant } : {}),
@@ -199,7 +196,7 @@ export function createApp(options: AppOptions): Hono {
       ...(options.inbox ? { inbox: options.inbox } : {}),
     }),
   );
-  app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
+  app.all('/mcp/:role', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
 
   app.post(OTEL_RELAY_PATH, async (c) => {
     const token = c.req.header(OTEL_RELAY_HEADER);
@@ -211,6 +208,21 @@ export function createApp(options: AppOptions): Hono {
     }
     void options.traces.forward(JSON.stringify(body));
     return c.json({});
+  });
+
+  app.get('/mcp-oauth/:name/headers', async (c) => {
+    const token = bearerOf(c.req.header('authorization'));
+    const known = token ? conversations.conversationForMcpToken(token) !== null : false;
+    if (!known) return c.text('unauthorized', 401);
+    const entry = options.extensions.extensions().mcpServers.find((each) => each.name === c.req.param('name'));
+    if (!entry) return c.text('no such server', 404);
+    if (!entry.signedInAt) return c.text('sign-in needed', 409);
+    try {
+      return c.json(await oauth.headers(entry));
+    } catch (error) {
+      if (isSignInNeeded(error)) return c.text('sign-in needed', 409);
+      return c.text('headers failed', 502);
+    }
   });
 
   const pageCors = cors({

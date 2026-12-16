@@ -23,6 +23,7 @@ import type { NoticeKind } from './events.ts';
 import type { ExtensionsStore, McpServerEntry } from './extensions.ts';
 import { type ReadSecurity, readSecurity, type RunSecurity, runSecurity } from './keychain.ts';
 import { fillPlaceholders, headersFor, type ReadKept, type ReadSecret, withSecrets } from './mcp-client.ts';
+import { shellWord } from './secrets.ts';
 import type { Words } from './words/index.ts';
 
 export const MCP_OAUTH_SERVICE = 'jarvish.mcp-oauth';
@@ -290,6 +291,17 @@ export function signInNotice(ended: Ended, words: Words): { kind: NoticeKind; me
   if (ended.outcome === 'expired') return { kind: 'failed', message: words.oauth.expired(ended.server) };
   if (ended.outcome === 'failed') return { kind: 'failed', message: words.oauth.failed(ended.server) };
   return null;
+}
+
+export const MCP_TOKEN_FILE = 'jarvis-token';
+
+export function signInHelper(headersUrl: string, tokenFile: string): string {
+  return [
+    '#!/bin/sh',
+    '# Written by Jarvis: asks Jarvis for the headers of a server signed in to. No value is in this file.',
+    `exec /usr/bin/curl -fsS --max-time 20 -H @${shellWord(tokenFile)} ${shellWord(headersUrl)}`,
+    '',
+  ].join('\n');
 }
 
 export class McpOAuth {
@@ -814,6 +826,13 @@ export class McpOAuth {
     const token = await this.access(entry);
     if (token === null) throw new SignInNeeded(entry.name);
     return `Bearer ${token}`;
+  }
+
+  async headers(entry: McpServerEntry, env: NodeJS.ProcessEnv = process.env): Promise<Record<string, string>> {
+    const filled = await withSecrets(entry, env, this.#options.readSecret);
+    const headers = await headersFor(entry, filled, this.#options.readKept);
+    if (entry.signedInAt) headers.Authorization = await this.authorization(entry);
+    return headers;
   }
 
   fetchFor(entry: McpServerEntry): FetchLike {

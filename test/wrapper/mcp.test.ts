@@ -1,5 +1,3 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { DriverTools } from '../../wrapper/control/cua.ts';
@@ -8,18 +6,20 @@ import { Conversations } from '../../wrapper/conversations.ts';
 import { DebugSettings } from '../../wrapper/debug.ts';
 import { BASE_INSTRUCTIONS } from '../../wrapper/instructions.ts';
 import { MUTE_TOOL, REACTED } from '../../wrapper/mcp.ts';
-import { serverInstructions } from '../../wrapper/server-instructions.ts';
+import { roleInstructions } from '../../wrapper/server-instructions.ts';
 import { MAX_WORDS } from '../../wrapper/vocabulary.ts';
 const DESCRIPTION_MAX = 100;
 const ARGUMENT_MAX = 60;
 
 import {
   clientHeaders,
+  connectRoles,
   CUA_TOOLS,
   eventsOf,
   fakeDriver,
   FakeHarness,
   HOST,
+  type RoleClients,
   type Setup,
   setup,
   throughControl,
@@ -32,17 +32,8 @@ afterEach(async () => {
   current = null;
 });
 
-async function connect(s: Setup, token: string): Promise<Client> {
-  const transport = new StreamableHTTPClientTransport(new URL(`http://${HOST}/mcp`), {
-    requestInit: { headers: { authorization: `Bearer ${token}` } },
-    fetch: async (input, init) => {
-      const request = new Request(input, init);
-      request.headers.set('host', HOST);
-      return await s.app.fetch(request);
-    },
-  });
-  const client = new Client({ name: 'test', version: '0' });
-  await client.connect(transport);
+async function connect(s: Setup, token: string): Promise<RoleClients> {
+  const client = await connectRoles(s.app, token);
   return client;
 }
 
@@ -57,7 +48,7 @@ function idOf(result: unknown): string {
   return id;
 }
 
-describe('the jarvis MCP server', () => {
+describe("Jarvis's own MCP servers", () => {
   async function started(options?: Parameters<typeof setup>[1]) {
     const harness = new FakeHarness();
     harness.onSend = (context, turnId) => context.emit({ type: 'text-delta', turnId, text: 'Here.' });
@@ -113,14 +104,14 @@ describe('the jarvis MCP server', () => {
 
   it('tells the model what its tools are and which skill says how to use them, and leaves out the Mac when it has no Mac tools', async () => {
     const { client } = await started();
-    const instructions = client.getInstructions() ?? '';
+    const instructions = client.instructions();
     for (const word of ['frame_add', 'conversation_react', 'frame_read', 'vocabulary_set', 'extensions_list']) {
       expect(instructions).toContain(word);
     }
     expect(instructions).toContain('jarvis-screen');
     expect(instructions).toContain('jarvis-settings');
     expect(instructions).not.toContain('jarvis-mac');
-    expect(serverInstructions(true)).toContain('jarvis-mac');
+    expect(roleInstructions('mac', { control: true, memory: false })).toContain('jarvis-mac');
   });
 
   it('keeps every tool and argument description to a phrase: how to use them is in the skills', async () => {
@@ -150,7 +141,7 @@ describe('the jarvis MCP server', () => {
       inbox: true,
     });
     const { tools } = await client.listTools();
-    expect(tools.some((tool) => tool.name === 'mac_run_steps')).toBe(true);
+    expect(tools.some((tool) => tool.name === 'run_steps')).toBe(true);
     expect(tools.some((tool) => tool.name === 'work_list')).toBe(true);
     expect(tools.some((tool) => tool.name === 'debug_restart')).toBe(true);
     for (const tool of tools) {
@@ -180,7 +171,7 @@ describe('the jarvis MCP server', () => {
     expect(textOf(reacted)).toBe(REACTED);
     const list = client.listTools();
     listed({ ok: true, tools: CUA_TOOLS });
-    expect((await list).tools.some((tool) => tool.name === 'mac_click')).toBe(true);
+    expect((await list).tools.some((tool) => tool.name === 'click')).toBe(true);
   });
 
   it('puts a reaction on the words of the turn in progress, in place of an answer in words', async () => {
@@ -1222,17 +1213,11 @@ describe('the jarvis MCP server', () => {
     const client = throughControl(connected, s.jarvisControl, context);
     const names = (await connected.listTools()).tools.map((tool) => tool.name);
     expect(names).toEqual(
-      expect.arrayContaining([
-        'open_url',
-        'mac_launch_app',
-        'mac_set_window_frame',
-        'mac_browser_click',
-        'mac_app_quit',
-      ]),
+      expect.arrayContaining(['open_url', 'launch_app', 'set_window_frame', 'browser_click', 'app_quit']),
     );
 
     const call = client.callTool({
-      name: 'mac_click',
+      name: 'click',
       arguments: { pid: 501, window_id: 7, element_token: 's0000002a:3', what: '保存ボタンを押す' },
     });
     const action = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
@@ -1287,7 +1272,7 @@ describe('the jarvis MCP server', () => {
     const client = throughControl(await connect(s, context.mcp.token), s.jarvisControl, context);
 
     const call = client.callTool({
-      name: 'mac_click',
+      name: 'click',
       arguments: { pid: 501, window_id: 7, element_token: 's0000002a:3', what: '保存ボタンを押す' },
     });
     await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));

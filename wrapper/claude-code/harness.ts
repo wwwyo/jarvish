@@ -20,19 +20,30 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 
 import { type Effort, EFFORTS, isEffort } from '../../src/effort.ts';
+import { PLACEHOLDER } from '../../src/header-value.ts';
 import type { PromptImage } from '../../src/images.ts';
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { ALLOW } from '../answers.ts';
 import { claudeModelLabel } from '../config.ts';
-import { type Asking, JARVIS_MCP, JARVIS_PREFIX, NOT_REACHABLE, type Verdict } from '../control/control.ts';
+import { type Asking, NOT_REACHABLE, type Role, ROLES, roleTool, roleUrl, type Verdict } from '../control/control.ts';
 import { answerElicitation, type Elicitation, elicitationOf } from '../elicitation.ts';
 import type { ContextDetail, ContextUse, ModelInfo, NoticeKind } from '../events.ts';
-import { type Extensions, fingerprint, passesToServer, syncSkills } from '../extensions.ts';
+import {
+  type Extensions,
+  fingerprint,
+  type McpServerEntry,
+  passesToServer,
+  placeholdersOf,
+  syncSkills,
+} from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession, JudgeRequest, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
-import { pluginServers } from '../plugins.ts';
+import { headersHelper } from '../legacy-header-secrets.ts';
+import { MCP_TOKEN_FILE, signInHelper } from '../mcp-oauth.ts';
+import { pluginMcpServers, pluginServers } from '../plugins.ts';
+import { launcherScripts, shellWord, writeLaunchers } from '../secrets.ts';
 import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH } from '../telemetry.ts';
 import { drawsOnPanel, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
@@ -67,6 +78,7 @@ export interface ClaudeCodeOptions {
   pluginDirs?: readonly string[];
   plugins?: { dirs(): string[] };
   extensions?: { extensions(): Extensions };
+  signIn?: { needsSignIn(entry: McpServerEntry): boolean };
   permissions?: ToolPermissions;
   control?: { decide(token: string, toolName: string, input: unknown, asking: Asking): Promise<Verdict> };
   openUrl?: (url: string) => Promise<boolean>;
@@ -161,7 +173,7 @@ export class ClaudeCodeHarness {
       options: {
         pathToClaudeCodeExecutable: options.claudeBin,
         cwd: tmpdir(),
-        env: claudeEnv(false),
+        env: claudeEnv(new Set(), false),
         settingSources: [],
         settings: (auth === 'api-key' ? { apiKeyHelper: API_KEY_HELPER } : {}) as Options['settings'],
         strictMcpConfig: true,
@@ -307,15 +319,63 @@ class ClaudeCodeSession implements HarnessSession {
       ...new Set([...(options.pluginDirs ?? []), ...(options.plugins?.dirs() ?? []), ...extensions.plugins]),
     ];
     const connectors = auth === 'subscription';
-    const mcpPath = join(this.#dir, 'mcp.json');
-    writeFileSync(mcpPath, JSON.stringify(mcpConfig(this.#context.mcp), null, 2), { mode: 0o600 });
+    // oxlint-disable-next-line jarvish/no-comments
+    // Plugins' own servers are denied below and written in here, under the names the control knows.
+    const fromPlugins = Object.assign(
+      {},
+      ...pluginDirs.map((dir) => pluginMcpServers(dir, join(options.dataDir, 'plugin-data'))),
+    ) as Record<string, unknown>;
     const pluginMcp = pluginDirs.flatMap(pluginServers).map(({ plugin, server }) => `plugin:${plugin}:${server}`);
+    const kept = new Set((extensions.secrets ?? []).map((secret) => secret.name));
+    const added = extensions.mcpServers.filter(
+      (entry) => entry.type === 'stdio' || entry.signedInAt || !options.signIn?.needsSignIn(entry),
+    );
+    const signedIn = added.filter((entry) => entry.type !== 'stdio' && entry.signedInAt);
+    const runDir = join(this.#dir, 'mcp-run');
+    const scripts = {
+      ...launcherScripts(
+        added.filter((entry) => !signedIn.includes(entry)),
+        kept,
+      ),
+      ...Object.fromEntries(
+        signedIn.map((entry) => [
+          `${entry.name}.sign-in.sh`,
+          {
+            server: entry.name,
+            script: signInHelper(
+              new URL(`/mcp-oauth/${encodeURIComponent(entry.name)}/headers`, this.#context.mcp.url).href,
+              join(runDir, MCP_TOKEN_FILE),
+            ),
+          },
+        ]),
+      ),
+    };
+    const paths = writeLaunchers(
+      runDir,
+      Object.fromEntries(Object.entries(scripts).map(([file, { script }]) => [file, script])),
+    );
+    if (signedIn.length > 0) {
+      writeFileSync(join(runDir, MCP_TOKEN_FILE), `Authorization: Bearer ${this.#context.mcp.token}\n`, {
+        mode: 0o600,
+      });
+    }
+    const launchers = Object.fromEntries(
+      Object.entries(scripts).map(([file, { server }]) => [server, paths[file] ?? '']),
+    );
+    const mcpPath = join(this.#dir, 'mcp.json');
+    writeFileSync(mcpPath, JSON.stringify(mcpConfig(this.#context.mcp, added, fromPlugins, kept, launchers), null, 2), {
+      mode: 0o600,
+    });
+    const signInTools = extensions.mcpServers
+      .filter((entry) => entry.type !== 'stdio')
+      .flatMap((entry) => [`mcp__${entry.name}__authenticate`, `mcp__${entry.name}__complete_authentication`]);
+    const fromEnvironment = new Set(extensions.mcpServers.flatMap(placeholdersOf).filter((name) => !kept.has(name)));
     this.#modelStarted = this.#model;
     this.#effortStarted = this.#effort;
     const model = this.#model ?? options.model;
     const inbox = new Inbox();
     const env = {
-      ...claudeEnv(connectors),
+      ...claudeEnv(fromEnvironment, connectors),
       ...(this.#context.measuring?.() ? tracingEnv(this.#context.conversationId, this.#context.mcp) : {}),
     };
     const readableNow = this.#readableNow();
@@ -329,7 +389,7 @@ class ClaudeCodeSession implements HarnessSession {
       settingSources: ['project'],
       settings: claudeSettings(auth, permissionMode, readable, pluginMcp) as Options['settings'],
       strictMcpConfig: !connectors,
-      disallowedTools: COMMAND_TOOLS,
+      disallowedTools: [...COMMAND_TOOLS, ...signInTools],
       extraArgs: { 'mcp-config': mcpPath },
       permissionMode,
       ...(permissionMode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
@@ -531,6 +591,9 @@ class ClaudeCodeSession implements HarnessSession {
     const servers = extensions.mcpServers.map(({ allowed: _allowed, ...server }) => server);
     return (
       fingerprint({ ...extensions, mcpServers: servers }) +
+      JSON.stringify(
+        extensions.mcpServers.filter((entry) => this.#options.signIn?.needsSignIn(entry)).map(({ name }) => name),
+      ) +
       JSON.stringify(this.#options.plugins?.dirs() ?? []) +
       (this.#options.always?.fingerprint() ?? '')
     );
@@ -786,9 +849,7 @@ class ClaudeCodeSession implements HarnessSession {
         words: () => this.#words(),
       });
     }
-    return Promise.resolve(
-      toolName.startsWith(JARVIS_PREFIX) ? { allowed: true } : { allowed: false, reason: NOT_REACHABLE },
-    );
+    return Promise.resolve(roleTool(toolName) ? { allowed: true } : { allowed: false, reason: NOT_REACHABLE });
   }
 
   async #toolEnd(input: HookInput): Promise<HookJSONOutput> {
@@ -882,7 +943,7 @@ export function claudeSettings(
   pluginMcp: readonly string[] = [],
 ): Record<string, unknown> {
   return {
-    permissions: { allow: [`mcp__${JARVIS_MCP}`], ...fileToolPermissions(readable) },
+    permissions: { allow: ROLES.map((role) => `mcp__${role}`), ...fileToolPermissions(readable) },
     ...(pluginMcp.length > 0 ? { deniedMcpServers: pluginMcp.map((serverName) => ({ serverName })) } : {}),
     autoCompactWindow: AUTO_COMPACT_WINDOW,
     env: {
@@ -1013,12 +1074,38 @@ const COMPACT_AT_TOKENS = 200_000;
 const CLAUDE_CODE_SUMMARY_BUFFER = 33_000;
 export const AUTO_COMPACT_WINDOW = COMPACT_AT_TOKENS + CLAUDE_CODE_SUMMARY_BUFFER;
 
-export function mcpConfig(mcp: { url: string; token: string }): unknown {
-  return {
-    mcpServers: {
-      [JARVIS_MCP]: { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } },
-    },
-  };
+export function mcpConfig(
+  mcp: { url: string; token: string },
+  added: readonly McpServerEntry[] = [],
+  fromPlugins: Record<string, unknown> = {},
+  kept: ReadonlySet<string> = new Set(),
+  launchers: Record<string, string> = {},
+): unknown {
+  const servers: Record<string, unknown> = { ...fromPlugins };
+  const namesKept = (text: string) => [...text.matchAll(PLACEHOLDER)].some((match) => kept.has(match[1] ?? ''));
+  for (const entry of added) {
+    const launcher = launchers[entry.name];
+    if (entry.type === 'stdio') {
+      servers[entry.name] = {
+        type: 'stdio',
+        command: launcher ?? entry.command,
+        args: launcher ? [] : (entry.args ?? []),
+        env: Object.fromEntries(
+          (entry.env ?? []).filter((name) => !kept.has(name)).map((name) => [name, `\${${name}}`]),
+        ),
+      };
+      continue;
+    }
+    const headers = Object.fromEntries(Object.entries(entry.headers ?? {}).filter(([, value]) => !namesKept(value)));
+    const helper = launcher ? shellWord(launcher) : entry.secretHeaders?.length ? headersHelper(entry.name) : undefined;
+    servers[entry.name] = { type: entry.type, url: entry.url, headers, ...(helper ? { headersHelper: helper } : {}) };
+  }
+  for (const role of ROLES) servers[role] = roleServer(mcp, role);
+  return { mcpServers: servers };
+}
+
+function roleServer(mcp: { url: string; token: string }, role: Role): unknown {
+  return { type: 'http', url: roleUrl(mcp.url, role), headers: { Authorization: `Bearer ${mcp.token}` } };
 }
 
 function leftOut(key: string): boolean {
@@ -1050,11 +1137,12 @@ export function tracingEnv(
   };
 }
 
-export function claudeEnv(connectors: boolean): Record<string, string> {
+export function claudeEnv(named: ReadonlySet<string>, connectors: boolean): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (value === undefined || forTelemetry(key) || leftOut(key)) continue;
-    env[key] = value;
+    if (value === undefined || forTelemetry(key)) continue;
+    const forAServer = named.has(key) && passesToServer(key);
+    if (forAServer || !leftOut(key)) env[key] = value;
   }
   return {
     ...env,

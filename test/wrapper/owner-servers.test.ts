@@ -40,7 +40,7 @@ const asker: ElicitationAsker = {
   notice: async () => {},
 };
 
-describe("the owner's MCP servers, connected by the jarvis MCP server", () => {
+describe("the owner's MCP servers, connected for Pi", () => {
   it('offers every tool as <server>__<tool> and calls it on its own server', async () => {
     const owners = new OwnerServers({
       servers: () => [added('notion'), added('linear')],

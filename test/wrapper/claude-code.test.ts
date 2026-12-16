@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import type {
   HookCallbackMatcher,
@@ -25,10 +25,10 @@ import {
   tracingEnv,
 } from '../../wrapper/claude-code/harness.ts';
 import { blockedMessage, permissionQuestion, permissionRequest } from '../../wrapper/claude-code/questions.ts';
-import { NOT_REACHABLE } from '../../wrapper/control/control.ts';
+import { NOT_REACHABLE, ROLES } from '../../wrapper/control/control.ts';
 import { SEND } from '../../wrapper/elicitation.ts';
 import type { ModelChoice } from '../../wrapper/events.ts';
-import type { Extensions } from '../../wrapper/extensions.ts';
+import type { Extensions, McpServerEntry } from '../../wrapper/extensions.ts';
 import { API_KEY_HELPER } from '../../wrapper/keychain.ts';
 import { traceIdOf, type Traces } from '../../wrapper/telemetry.ts';
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
@@ -202,6 +202,7 @@ function start(
     plugins?: { dirs(): string[] };
     permissions?: ToolPermissions;
     control?: ClaudeCodeOptions['control'];
+    signIn?: ClaudeCodeOptions['signIn'];
     openUrl?: (url: string) => Promise<boolean>;
     traces?: Traces;
     now?: () => number;
@@ -242,6 +243,7 @@ function start(
     ...(options.plugins ? { plugins: options.plugins } : {}),
     ...(options.permissions ? { permissions: options.permissions } : {}),
     ...(options.control ? { control: options.control } : {}),
+    ...(options.signIn ? { signIn: options.signIn } : {}),
     ...(options.openUrl ? { openUrl: options.openUrl } : {}),
     ...(options.now ? { now: options.now } : {}),
     ...(options.extensions
@@ -334,7 +336,7 @@ describe('Claude Code through the Agent SDK', () => {
     expect(claude.env().ANTHROPIC_AUTH_TOKEN).toBeUndefined();
   });
 
-  it('starts Claude Code apart from the owner’s own setup, with the hooks, the jarvis MCP server and the claude.ai connectors', async () => {
+  it('starts Claude Code apart from the owner’s own setup, with the hooks, Jarvis’s own MCP servers and the claude.ai connectors', async () => {
     vi.stubEnv('CLAUDE_CONFIG_DIR', undefined);
     vi.stubEnv('CLAUDE_CODE_EXPERIMENTAL_CODE_MODE', '0');
     const s = start();
@@ -375,7 +377,7 @@ describe('Claude Code through the Agent SDK', () => {
 
     expect(claude.settings()).toEqual({
       permissions: {
-        allow: ['mcp__jarvis'],
+        allow: ROLES.map((role) => `mcp__${role}`),
         blockReadsOutsideWorkingDirectories: true,
         blockWritesOutsideWorkingDirectories: true,
       },
@@ -387,8 +389,8 @@ describe('Claude Code through the Agent SDK', () => {
     const path = options.extraArgs?.['mcp-config'] as string;
     expect(statSync(path).mode & 0o777).toBe(0o600);
     const mcp = claude.mcp();
-    expect(Object.keys(mcp.mcpServers)).toEqual(['jarvis']);
-    expect(mcp.mcpServers.jarvis?.url).toBe(`http://${HOST}/mcp`);
+    expect(Object.keys(mcp.mcpServers)).toEqual([...ROLES]);
+    for (const role of ROLES) expect(mcp.mcpServers[role]?.url).toBe(`http://${HOST}/mcp/${role}`);
   });
 
   it('keeps the owner’s own Claude Code folder when their shell names one', async () => {
@@ -407,7 +409,7 @@ describe('Claude Code through the Agent SDK', () => {
     claude.say('答えです。');
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'text-delta'));
     await claude.hook('PreToolUse', { tool_name: 'Read', tool_input: {} });
-    await claude.hook('PreToolUse', { tool_name: 'mcp__jarvis__frame_add', tool_input: {} });
+    await claude.hook('PreToolUse', { tool_name: 'mcp__screen__frame_add', tool_input: {} });
     claude.say('subagent', 'tool-1');
     await claude.hook('PostToolUse', { tool_name: 'Read', tool_input: {} });
     claude.say('続きです。');
@@ -538,7 +540,7 @@ describe('Claude Code through the Agent SDK', () => {
     process.env.OTEL_LOG_USER_PROMPTS = '1';
     process.env.OTEL_LOG_TOOL_DETAILS = '1';
     try {
-      const env = claudeEnv(true);
+      const env = claudeEnv(new Set(['X']), true);
       expect(Object.keys(env).filter((key) => key.startsWith('OTEL_'))).toEqual([]);
     } finally {
       process.env = before;
@@ -929,11 +931,22 @@ describe('Claude Code through the Agent SDK', () => {
 });
 
 describe('what the owner adds', () => {
-  it('gives Claude Code only the jarvis MCP server, with the added servers behind it, and restarts it on the same session when they change', async () => {
+  it('gives Claude Code the added servers, plugins and skills beside its own, puts their tools through the control, and restarts on the same session when they change', async () => {
     vi.stubEnv('NOTION_API_KEY', 'not-a-real-key');
+    vi.stubEnv('OTHER_API_KEY', 'not-a-real-key');
     const extensions: Extensions = { mcpServers: [], plugins: [], skills: [] };
-    const s = start({ extensions });
+    const decided: string[] = [];
+    const s = start({
+      extensions,
+      control: {
+        async decide(_token, toolName) {
+          decided.push(toolName);
+          return toolName === 'mcp__notion__create_page' ? { allowed: false, reason: 'no' } : { allowed: true };
+        },
+      },
+    });
     const { claude } = await turn(s, 'hi', 'k1');
+    expect(claude.env().NOTION_API_KEY).toBeUndefined();
 
     extensions.mcpServers.push({
       name: 'notion',
@@ -942,7 +955,28 @@ describe('what the owner adds', () => {
       headers: { Authorization: `Bearer ${placeholder('NOTION_API_KEY')}` },
       allowed: ['search'],
     });
-    extensions.mcpServers.push({ name: 'local', type: 'stdio', command: 'npx', args: ['local-mcp'] });
+    extensions.mcpServers.push({
+      name: 'team',
+      type: 'http',
+      url: 'https://team.example/mcp',
+      secretHeaders: ['Authorization'],
+      secretsAt: 1,
+    });
+    extensions.mcpServers.push({
+      name: 'kept',
+      type: 'http',
+      url: 'https://kept.example/mcp',
+      headers: { Authorization: `Bearer ${placeholder('KEPT_API_KEY')}`, 'X-Team': 'team-42' },
+    });
+    extensions.mcpServers.push({
+      name: 'local',
+      type: 'stdio',
+      command: 'npx',
+      args: ['local-mcp', `--key=${placeholder('KEPT_API_KEY')}`],
+      env: ['KEPT_API_KEY', 'OTHER_VAR'],
+    });
+    extensions.secrets = [{ name: 'KEPT_API_KEY', setAt: 1 }];
+    vi.stubEnv('KEPT_API_KEY', 'not-a-real-key');
     extensions.plugins.push('/plugins/mine');
     extensions.skills.push({ name: 'weekly-report', description: '週報', body: '本文' });
     const { claude: again } = await turn(s, 'next', 'k2', 1);
@@ -950,17 +984,39 @@ describe('what the owner adds', () => {
     expect(claude.closed).toBe(true);
     expect(again.options.resume).toBe(claude.sessionId);
     expect(again.options.plugins).toEqual([{ type: 'local', path: '/plugins/mine' }]);
-    expect(Object.keys(again.mcp().mcpServers)).toEqual(['jarvis']);
-    expect(again.env().NOTION_API_KEY).toBeUndefined();
-    expect((again.settings().permissions as { allow: string[] }).allow).toEqual(['mcp__jarvis']);
-    const call = (tool: string) => again.hook('PreToolUse', { tool_name: tool, tool_input: {} });
-    const refused = { hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: NOT_REACHABLE } };
-    expect(await call('mcp__notion__search')).toMatchObject(refused);
-    expect(await call('mcp__plugin_mine_server__tool')).toMatchObject(refused);
-    expect(await call('mcp__jarvis__frame_add')).toMatchObject({
-      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' },
+    const mcp = again.mcp();
+    expect(Object.keys(mcp.mcpServers).sort()).toEqual([...ROLES, 'kept', 'local', 'notion', 'team'].sort());
+    const kept = mcp.mcpServers.kept as { headers: unknown; headersHelper: string };
+    expect(kept.headers).toEqual({ 'X-Team': 'team-42' });
+    expect(kept.headersHelper).toMatch(/^'.+\/mcp-run\/kept\.sh'$/);
+    expect(readFileSync(kept.headersHelper.slice(1, -1), 'utf8')).toContain('-s jarvish.env -a KEPT_API_KEY -w');
+    const local = mcp.mcpServers.local as { command: string; args: unknown; env: unknown };
+    expect(local.args).toEqual([]);
+    expect(local.env).toEqual({ OTHER_VAR: placeholder('OTHER_VAR') });
+    expect(readFileSync(local.command, 'utf8')).toContain(
+      `exec 'npx' 'local-mcp' '--key='"${placeholder('KEPT_API_KEY')}"`,
+    );
+    expect(again.env().KEPT_API_KEY).toBeUndefined();
+    expect(mcp.mcpServers.team).toEqual({
+      type: 'http',
+      url: 'https://team.example/mcp',
+      headers: {},
+      headersHelper: '/usr/bin/security find-generic-password -s jarvish.mcp-headers -a team -w',
     });
+    expect(mcp.mcpServers.notion?.allowed).toBeUndefined();
+    expect(mcp.mcpServers.notion?.headers).toEqual({ Authorization: `Bearer ${placeholder('NOTION_API_KEY')}` });
+    expect((again.settings().permissions as { allow: string[] }).allow).toEqual(ROLES.map((role) => `mcp__${role}`));
+    const call = (tool: string) => again.hook('PreToolUse', { tool_name: tool, tool_input: {} });
+    const allowed = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
+    expect(await call('mcp__notion__search')).toMatchObject(allowed);
+    expect(await call('mcp__notion__create_page')).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: 'no' },
+    });
+    expect(await call('mcp__screen__frame_add')).toMatchObject(allowed);
     expect(await call('Bash')).toEqual({});
+    expect(decided).toEqual(['mcp__notion__search', 'mcp__notion__create_page', 'mcp__screen__frame_add']);
+    expect(again.env().NOTION_API_KEY).toBe('not-a-real-key');
+    expect(again.env().OTHER_API_KEY).toBeUndefined();
     expect(readFileSync(join(skillsFolder(join(s.dir, 'work')), 'weekly-report', 'SKILL.md'), 'utf8')).toContain(
       '本文',
     );
@@ -968,7 +1024,84 @@ describe('what the owner adds', () => {
     expect(s.claudes).toHaveLength(2);
   });
 
-  it('loads the plugins picked in setup, keeps their MCP servers off in Claude Code, and restarts when the picks change', async () => {
+  it('refuses every MCP tool but its own when there is no control to decide', async () => {
+    const s = start({
+      extensions: {
+        mcpServers: [{ name: 'notion', type: 'http', url: 'https://mcp.notion.com/mcp' }],
+        plugins: [],
+        skills: [],
+      },
+    });
+    const { claude } = await turn(s, 'hi', 'k1');
+    const call = (tool: string) => claude.hook('PreToolUse', { tool_name: tool, tool_input: {} });
+    expect(await call('mcp__notion__search')).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: NOT_REACHABLE },
+    });
+    expect(await call('mcp__mac__click')).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
+  });
+
+  it('gives Claude Code a server signed in to through Jarvis, leaves out one waiting for a sign-in, and restarts on sign-in', async () => {
+    const extensions: Extensions = {
+      mcpServers: [
+        { name: 'linear', type: 'http', url: 'https://mcp.linear.example/mcp', headers: { 'X-Team': 'one' } },
+        { name: 'sentry', type: 'sse', url: 'https://mcp.sentry.example/sse' },
+        { name: 'files', type: 'http', url: 'https://files.example/mcp' },
+      ],
+      plugins: [],
+      skills: [],
+    };
+    const s = start({ extensions, signIn: { needsSignIn: (entry) => entry.name !== 'files' && !entry.signedInAt } });
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(Object.keys(claude.mcp().mcpServers).sort()).toEqual([...ROLES, 'files'].sort());
+    expect(claude.options.disallowedTools).toEqual([
+      'Bash',
+      'Monitor',
+      'PowerShell',
+      'mcp__linear__authenticate',
+      'mcp__linear__complete_authentication',
+      'mcp__sentry__authenticate',
+      'mcp__sentry__complete_authentication',
+      'mcp__files__authenticate',
+      'mcp__files__complete_authentication',
+    ]);
+
+    const linear = extensions.mcpServers[0] as McpServerEntry;
+    linear.signedInAt = 1;
+    const { claude: again } = await turn(s, 'next', 'k2', 1);
+    expect(claude.closed).toBe(true);
+    const mcp = again.mcp();
+    expect(Object.keys(mcp.mcpServers).sort()).toEqual([...ROLES, 'files', 'linear'].sort());
+    const server = mcp.mcpServers.linear as { url: string; headers: unknown; headersHelper: string };
+    expect(server.url).toBe('https://mcp.linear.example/mcp');
+    expect(server.headers).toEqual({ 'X-Team': 'one' });
+    expect(server.headersHelper).toMatch(/^'.+\/mcp-run\/linear\.sign-in\.sh'$/);
+    const script = readFileSync(server.headersHelper.slice(1, -1), 'utf8');
+    const token = (mcp.mcpServers.conversation as { headers: { Authorization: string } }).headers.Authorization;
+    expect(script).toContain("'http://127.0.0.1:8790/mcp-oauth/linear/headers'");
+    expect(script).not.toContain(token.slice('Bearer '.length));
+    const tokenFile = join(dirname(server.headersHelper.slice(1, -1)), 'jarvis-token');
+    expect(readFileSync(tokenFile, 'utf8')).toBe(`Authorization: ${token}\n`);
+    expect(statSync(tokenFile).mode & 0o777).toBe(0o600);
+    expect((mcp.mcpServers.files as { headersHelper?: string }).headersHelper).toBeUndefined();
+  });
+
+  it('leaves out a server once it turns out to ask for a sign-in after Claude Code started', async () => {
+    const extensions: Extensions = {
+      mcpServers: [{ name: 'linear', type: 'http', url: 'https://mcp.linear.example/mcp' }],
+      plugins: [],
+      skills: [],
+    };
+    const needed = new Set<string>();
+    const s = start({ extensions, signIn: { needsSignIn: (entry) => needed.has(entry.name) } });
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(Object.keys(claude.mcp().mcpServers).sort()).toEqual([...ROLES, 'linear'].sort());
+    needed.add('linear');
+    const { claude: again } = await turn(s, 'next', 'k2', 1);
+    expect(claude.closed).toBe(true);
+    expect(Object.keys(again.mcp().mcpServers)).toEqual([...ROLES]);
+  });
+
+  it('loads the plugins picked in setup, writes their MCP servers in under the names the control knows, and restarts when the picks change', async () => {
     let dirs: string[] = [];
     const s = start({ plugins: { dirs: () => dirs } });
     const plugin = join(s.dir, 'picked', 'memory');
@@ -995,7 +1128,9 @@ describe('what the owner adds', () => {
     const { claude: again } = await turn(s, 'next', 'k2', 1);
     expect(claude.closed).toBe(true);
     expect(again.options.plugins).toEqual([{ type: 'local', path: plugin }]);
-    expect(Object.keys(again.mcp().mcpServers)).toEqual(['jarvis']);
+    const mcp = again.mcp();
+    expect(mcp.mcpServers.plugin_memory_memory).toMatchObject({ command: 'node', args: [join(plugin, 's.mjs')] });
+    expect(mcp.mcpServers.memory?.url).toBe(`http://${HOST}/mcp/memory`);
     expect(again.settings().deniedMcpServers).toEqual([{ serverName: 'plugin:memory:memory' }]);
     expect(again.env().NOTION_API_KEY).toBeUndefined();
   });
@@ -1006,14 +1141,14 @@ describe('what the panel shows', () => {
     const s = start();
     const { claude, turnId } = await sent(s, 'go', 'k1');
     await claude.hook('PreToolUse', { tool_name: 'WebSearch', tool_input: { query: '東京 天気' } });
-    await claude.hook('PreToolUse', { tool_name: 'mcp__jarvis__frame_add', tool_input: {} });
+    await claude.hook('PreToolUse', { tool_name: 'mcp__screen__frame_add', tool_input: {} });
     await claude.hook('PreToolUse', {
-      tool_name: 'mcp__jarvis__mac_browser_navigate',
+      tool_name: 'mcp__mac__browser_navigate',
       tool_input: { url: 'https://example.com/a?b=c' },
     });
     expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'tool')).toEqual([
       { type: 'tool', turnId, phase: 'start', name: 'WebSearch', label: '「東京 天気」を検索' },
-      { type: 'tool', turnId, phase: 'start', name: 'mcp__jarvis__mac_browser_navigate', label: 'example.com を開く' },
+      { type: 'tool', turnId, phase: 'start', name: 'mcp__mac__browser_navigate', label: 'example.com を開く' },
     ]);
   });
 
@@ -1394,7 +1529,7 @@ describe('the setup the owner chose', () => {
     expect(claude.options.disallowedTools).toEqual(['Bash', 'Monitor', 'PowerShell']);
     expect(claude.options.sandbox).toBeUndefined();
     expect(claude.settings().permissions).toEqual({
-      allow: ['mcp__jarvis'],
+      allow: ROLES.map((role) => `mcp__${role}`),
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
     });
@@ -1485,7 +1620,7 @@ describe('the setup the owner chose', () => {
     expect(claude.options.permissionMode).toBe('bypassPermissions');
     expect(claude.options.allowDangerouslySkipPermissions).toBe(true);
     expect(claude.options.canUseTool).toBeUndefined();
-    const call = () => claude.hook('PreToolUse', { tool_name: 'mcp__jarvis__notes__write', tool_input: {} });
+    const call = () => claude.hook('PreToolUse', { tool_name: 'mcp__notes__write', tool_input: {} });
     const first = call();
     await answer(s, 1, ALLOW);
     expect(await first).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
@@ -1493,7 +1628,7 @@ describe('the setup the owner chose', () => {
     await answer(s, 2, DENY);
     expect(await second).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
     expect(await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: {} })).toEqual({});
-    expect(decided).toEqual(['mcp__jarvis__notes__write', 'mcp__jarvis__notes__write']);
+    expect(decided).toEqual(['mcp__notes__write', 'mcp__notes__write']);
   });
 
   it('keeps Claude Code’s own memory off: Jarvis’s memory is its plugin', async () => {

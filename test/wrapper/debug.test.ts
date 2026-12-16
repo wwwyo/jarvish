@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -32,10 +31,12 @@ import { en } from '../../wrapper/words/index.ts';
 import type { Works } from '../../wrapper/work.ts';
 import {
   clientHeaders,
+  connectRoles,
   eventsOf,
   fakeDriver,
   FakeHarness,
   HOST,
+  type RoleClients,
   type Setup,
   setup,
   throughControl,
@@ -410,17 +411,8 @@ describe('debug mode in the wrapper', () => {
     return { s: current, harness, repo };
   }
 
-  async function connect(s: Setup, token: string): Promise<Client> {
-    const transport = new StreamableHTTPClientTransport(new URL(`http://${HOST}/mcp`), {
-      requestInit: { headers: { authorization: `Bearer ${token}` } },
-      fetch: async (input, init) => {
-        const request = new Request(input, init);
-        request.headers.set('host', HOST);
-        return await s.app.fetch(request);
-      },
-    });
-    const client = new Client({ name: 'test', version: '0' });
-    await client.connect(transport);
+  async function connect(s: Setup, token: string): Promise<RoleClients> {
+    const client = await connectRoles(s.app, token);
     return client;
   }
 
@@ -466,7 +458,7 @@ describe('debug mode in the wrapper', () => {
       'debug_restart',
       'debug_transcription',
     ]);
-    const stale = await s.app.request('/mcp', {
+    const stale = await s.app.request('/mcp/debug', {
       method: 'POST',
       headers: { host: HOST, authorization: `Bearer ${first}`, 'content-type': 'application/json' },
       body: '{}',
@@ -515,7 +507,7 @@ describe('debug mode in the wrapper', () => {
     const context = harness.contexts[0];
     if (!context) throw new Error('no harness session');
     const click = throughControl(client, s.jarvisControl, context).callTool({
-      name: 'mac_click',
+      name: 'click',
       arguments: { pid: 501, window_id: 7, element_token: 's0000002a:3', what: 'Save' },
     });
     const action = await waitFor(() => actions()[0]);

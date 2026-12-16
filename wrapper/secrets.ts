@@ -1,7 +1,17 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { z } from 'zod';
 
-import { type Change, type ExtensionsStore, passesToServer, placeholdersOf } from './extensions.ts';
-import { type ReadSecurity, readSecurity, type RunSecurity, runSecurity } from './keychain.ts';
+import { PLACEHOLDER } from '../src/header-value.ts';
+import {
+  type Change,
+  type ExtensionsStore,
+  type McpServerEntry,
+  passesToServer,
+  placeholdersOf,
+} from './extensions.ts';
+import { type ReadSecurity, readSecurity, type RunSecurity, runSecurity, SECURITY } from './keychain.ts';
 import type { LegacyHeaderSecrets } from './legacy-header-secrets.ts';
 import type { Words } from './words/index.ts';
 
@@ -126,6 +136,94 @@ export async function dropSecret(
   if (!(await secrets.remove(name))) return { ok: false, message: say.secretNotLetGo };
   store.removeSecret(name);
   return { ok: true, message: say.secretRemoved(name) };
+}
+
+function named(text: string, kept: ReadonlySet<string>): string[] {
+  return [...text.matchAll(PLACEHOLDER)].map((match) => match[1] ?? '').filter((name) => kept.has(name));
+}
+
+export function keptSecretsOf(entry: McpServerEntry, kept: ReadonlySet<string>): string[] {
+  const texts =
+    entry.type === 'stdio'
+      ? [entry.command ?? '', ...(entry.args ?? []), ...(entry.env ?? []).map((name) => `\${${name}}`)]
+      : Object.values(entry.headers ?? {});
+  return [...new Set(texts.flatMap((text) => named(text, kept)))];
+}
+
+export function shellWord(text: string): string {
+  return `'${text.replaceAll("'", `'\\''`)}'`;
+}
+
+function shellText(text: string): string {
+  const parts: string[] = [];
+  let at = 0;
+  for (const match of text.matchAll(PLACEHOLDER)) {
+    if (match.index > at) parts.push(shellWord(text.slice(at, match.index)));
+    parts.push(`"\${${match[1]}}"`);
+    at = match.index + match[0].length;
+  }
+  if (at < text.length) parts.push(shellWord(text.slice(at)));
+  return parts.length > 0 ? parts.join('') : "''";
+}
+
+function readLines(names: readonly string[]): string[] {
+  return names.flatMap((name) => [
+    `${name}="$(${SECURITY} find-generic-password -s ${SECRETS_SERVICE} -a ${name} -w)" || exit 1`,
+    `export ${name}`,
+  ]);
+}
+
+export function headersScript(headers: Record<string, string>, kept: ReadonlySet<string>): string | null {
+  const filled = Object.entries(headers).filter(([, value]) => named(value, kept).length > 0);
+  if (filled.length === 0) return null;
+  const names = [...new Set(filled.flatMap(([, value]) => named(value, kept)))];
+  const format = `{${filled.map(([header]) => `"${header}":"%s"`).join(',')}}\\n`;
+  return [
+    '#!/bin/sh',
+    '# Written by Jarvis: prints the headers that name a secret kept in the Keychain. No value is in this file.',
+    ...readLines(names),
+    `json() { printf '%s' "$1" | /usr/bin/sed 's/[\\\\"]/\\\\&/g'; }`,
+    `printf '${format}' ${filled.map(([, value]) => `"$(json ${shellText(value)})"`).join(' ')}`,
+    '',
+  ].join('\n');
+}
+
+export function runScript(entry: McpServerEntry, kept: ReadonlySet<string>): string | null {
+  const names = keptSecretsOf(entry, kept);
+  if (names.length === 0) return null;
+  const words = [entry.command ?? '', ...(entry.args ?? [])].map(shellText);
+  return [
+    '#!/bin/sh',
+    '# Written by Jarvis: starts the server with the secrets kept in the Keychain. No value is in this file.',
+    ...readLines(names),
+    `exec ${words.join(' ')}`,
+    '',
+  ].join('\n');
+}
+
+export function writeLaunchers(folder: string, scripts: Record<string, string>): Record<string, string> {
+  rmSync(folder, { recursive: true, force: true });
+  const paths: Record<string, string> = {};
+  if (Object.keys(scripts).length === 0) return paths;
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  for (const [file, script] of Object.entries(scripts)) {
+    const path = join(folder, file);
+    writeFileSync(path, script, { mode: 0o700 });
+    paths[file] = path;
+  }
+  return paths;
+}
+
+export function launcherScripts(
+  added: readonly McpServerEntry[],
+  kept: ReadonlySet<string>,
+): Record<string, { server: string; script: string }> {
+  const scripts: Record<string, { server: string; script: string }> = {};
+  for (const entry of added) {
+    const script = entry.type === 'stdio' ? runScript(entry, kept) : headersScript(entry.headers ?? {}, kept);
+    if (script) scripts[`${entry.name}.sh`] = { server: entry.name, script };
+  }
+  return scripts;
 }
 
 export function movedName(server: string, header: string, taken: ReadonlySet<string>): string {

@@ -5,11 +5,13 @@ import type { Api, ImageContent, Model, Models, Usage } from '@earendil-works/pi
 
 import type { PromptImage } from '../../src/images.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
-import { type Asking, JARVIS_PREFIX, type Verdict } from '../control/control.ts';
+import { type Asking, type Verdict } from '../control/control.ts';
+import type { ElicitationAsker } from '../elicitation.ts';
 import type { ContextUse, NoticeKind } from '../events.ts';
 import { type Extensions, fingerprint } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
+import type { OwnerServers } from '../owner-servers.ts';
 import { drawsOnPanel, toolLabel } from '../tool-labels.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { readSkillTool, skillsInstructions } from './skills.ts';
@@ -35,6 +37,8 @@ export interface PiOptions {
   stopTimeoutMs?: number;
   extensions?: { extensions(): Extensions };
   control?: { decide(token: string, toolName: string, input: unknown, asking: Asking): Promise<Verdict> };
+  owners?: Pick<OwnerServers, 'tools' | 'instructions' | 'failed' | 'call' | 'find'>;
+  openUrl?: (url: string) => Promise<boolean>;
 }
 
 export interface PiModelChoice extends ModelChoice {
@@ -254,7 +258,11 @@ class PiSession implements HarnessSession {
           token: this.#context.mcp.token,
           timeoutMs: (this.#context.actionTimeoutMs ?? options.actionTimeoutMs) + 60_000,
           fetch: options.fetch,
+          ...(options.owners ? { owners: options.owners, asker: this.#asker() } : {}),
         });
+        if (this.#tools.failed.length > 0) {
+          this.#notice('failed', this.#words().notice.serversFailed(this.#tools.failed));
+        }
       } catch (error) {
         this.#notice('failed', this.#words().notice.noTools);
         throw error;
@@ -329,11 +337,23 @@ class PiSession implements HarnessSession {
 
   #control(toolName: string, input: unknown): Promise<Verdict> {
     const control = this.#options.control;
-    if (!toolName.startsWith(JARVIS_PREFIX) || !control) return Promise.resolve({ allowed: true });
-    return control.decide(this.#context.mcp.token, toolName, input, {
+    if (!toolName.startsWith('mcp__') || !control) return Promise.resolve({ allowed: true });
+    const owned = this.#options.owners?.find(toolName.slice('mcp__'.length));
+    const named = owned ? `mcp__${owned.server}__${owned.tool}` : toolName;
+    return control.decide(this.#context.mcp.token, named, input, {
       action: (request) => this.#context.action(request),
       words: () => this.#words(),
     });
+  }
+
+  #asker(): ElicitationAsker {
+    return {
+      action: (request) => this.#context.action(request),
+      ...(this.#context.actionForm ? { actionForm: this.#context.actionForm } : {}),
+      words: () => this.#words(),
+      notice: (kind, message) => this.#notice(kind, message),
+      ...(this.#options.openUrl ? { openUrl: this.#options.openUrl } : {}),
+    };
   }
 
   #askOwnerTool(): AgentTool {
@@ -488,7 +508,7 @@ async function within(promise: Promise<unknown>, ms: number): Promise<boolean> {
 
 function jarvisInstructions(text: string): string {
   if (!text) return '';
-  return `\n\nHow to use Jarvis's own tools (named ${JARVIS_PREFIX}<tool> here):\n${text}`;
+  return `\n\nWhat each MCP server's tools are for (named mcp__<server>__<tool> here):\n${text}`;
 }
 
 function piImages(images: readonly PromptImage[]): ImageContent[] {

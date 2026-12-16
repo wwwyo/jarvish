@@ -1,5 +1,3 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { McpServerEntry } from '../../wrapper/extensions.ts';
@@ -8,7 +6,7 @@ import { inspectServer } from '../../wrapper/mcp-inspect.ts';
 import { McpOAuth, OAuthKeychain } from '../../wrapper/mcp-oauth.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
 import { FakeAuthorization, MCP_URL } from './fake-authorization.ts';
-import { clientHeaders, FakeHarness, fakeKeychain, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import { clientHeaders, connectRoles, FakeHarness, fakeKeychain, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 const LINEAR: McpServerEntry = { name: 'linear', type: 'http', url: MCP_URL };
 
@@ -69,16 +67,7 @@ async function started(
 }
 
 async function connect(s: Setup, token: string) {
-  const transport = new StreamableHTTPClientTransport(new URL(`http://${HOST}/mcp`), {
-    requestInit: { headers: { authorization: `Bearer ${token}` } },
-    fetch: async (input, init) => {
-      const request = new Request(input, init);
-      request.headers.set('host', HOST);
-      return await s.app.fetch(request);
-    },
-  });
-  const client = new Client({ name: 'test', version: '0' });
-  await client.connect(transport);
+  const client = await connectRoles(s.app, token);
   return client;
 }
 
@@ -222,6 +211,50 @@ describe('signing in from the settings window', () => {
     expect(signIn.status).toBe(409);
     expect(await signIn.json()).toEqual({ error: ja.oauth.refused['own-authorization'] });
     expect(browser).toEqual([]);
+  });
+});
+
+describe("Claude Code's headers for a signed-in server", () => {
+  it("answers only a conversation's MCP token, with a fresh Authorization", async () => {
+    const { s, fake, browser, mcpToken } = await started();
+    await s.app.request('/extensions/mcp-servers/linear/sign-in', { method: 'POST', headers: clientHeaders() });
+    await finish(fake, browser);
+    const ask = (token?: string) =>
+      s.app.request('/mcp-oauth/linear/headers', {
+        headers: { host: HOST, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      });
+    expect((await ask()).status).toBe(401);
+    expect((await ask('client-token-for-tests')).status).toBe(401);
+    expect((await ask('not-a-token')).status).toBe(401);
+    const answered = await ask(mcpToken);
+    expect(answered.status).toBe(200);
+    expect(await answered.json()).toEqual({ Authorization: `Bearer ${fake.access}` });
+    const unknown = await s.app.request('/mcp-oauth/nobody/headers', {
+      headers: { host: HOST, authorization: `Bearer ${mcpToken}` },
+    });
+    expect(unknown.status).toBe(404);
+  });
+
+  it("fills the server's own placeholder headers beside the Authorization", async () => {
+    const { s, fake, browser, mcpToken } = await started(
+      [{ ...LINEAR, headers: { 'X-Team': '${TEAM_KEY}' } }],
+      async (name) => (name === 'TEAM_KEY' ? 'fake-team' : null),
+    );
+    await s.app.request('/extensions/mcp-servers/linear/sign-in', { method: 'POST', headers: clientHeaders() });
+    await finish(fake, browser);
+    const answered = await s.app.request('/mcp-oauth/linear/headers', {
+      headers: { host: HOST, authorization: `Bearer ${mcpToken}` },
+    });
+    expect(answered.status).toBe(200);
+    expect(await answered.json()).toEqual({ 'X-Team': 'fake-team', Authorization: `Bearer ${fake.access}` });
+  });
+
+  it('says the sign-in is needed for a server not signed in to', async () => {
+    const { s, mcpToken } = await started();
+    const answered = await s.app.request('/mcp-oauth/linear/headers', {
+      headers: { host: HOST, authorization: `Bearer ${mcpToken}` },
+    });
+    expect(answered.status).toBe(409);
   });
 });
 

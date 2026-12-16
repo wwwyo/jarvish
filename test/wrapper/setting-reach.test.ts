@@ -2,7 +2,6 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { APP_SETTING_KEYS, type AppSettingsNow } from '../../src/app-settings.ts';
@@ -22,11 +21,12 @@ import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en } from '../../wrapper/words/index.ts';
 import {
   clientHeaders,
+  connectRoles,
   eventsOf,
   fakeDriver,
   FakeHarness,
   fakeLegacyHeaderSecrets,
-  HOST,
+  type RoleClients,
   type Setup,
   setup,
   waitFor,
@@ -153,18 +153,8 @@ async function everything(name: 'claude-code' | 'pi' = 'claude-code') {
   });
   const context = harness.contexts[0];
   if (!context) throw new Error('no harness session');
-  const client = new Client({ name: 'test', version: '0' });
   const s = current;
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(`http://${HOST}/mcp`), {
-      requestInit: { headers: { authorization: `Bearer ${context.mcp.token}` } },
-      fetch: async (input, init) => {
-        const request = new Request(input, init);
-        request.headers.set('host', HOST);
-        return await s.app.fetch(request);
-      },
-    }),
-  );
+  const client = await connectRoles(s.app, context.mcp.token);
   return { s, client };
 }
 
@@ -201,7 +191,7 @@ function answerAsPanel(s: Setup, answer: (call: unknown) => object): () => void 
   });
 }
 
-async function settableKeys(client: Client): Promise<string[]> {
+async function settableKeys(client: RoleClients): Promise<string[]> {
   const tool = (await client.listTools()).tools.find((listed) => listed.name === 'setting_set');
   const schema = tool?.inputSchema.properties?.setting as { oneOf?: { properties: { key: { const: string } } }[] };
   return (schema.oneOf ?? []).map((option) => option.properties.key.const).sort();
@@ -211,7 +201,7 @@ function textOf(result: Awaited<ReturnType<Client['callTool']>>): string {
   return (result.content as { type: string; text: string }[]).map((part) => part.text).join('\n');
 }
 
-async function settingsText(client: Client): Promise<string> {
+async function settingsText(client: RoleClients): Promise<string> {
   return textOf(await client.callTool({ name: 'settings_read', arguments: {} }));
 }
 

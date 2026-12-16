@@ -250,7 +250,7 @@ export const en = {
     allowed: (what: string) => `Tools used without asking: ${what}`,
     asksAgain: (what: string) => `\nThe tools that ran without asking (${what}) will ask each time again.`,
     badServer: 'Give name in letters, digits, - and _ (up to 40), type as http, sse or stdio, and url as a URL.',
-    reserved: (name: string) => `"${name}" is the name of Jarvis's own server, so it can't be used.`,
+    reserved: (name: string) => `"${name}" is the name of one of Jarvis's own servers, so it can't be used.`,
     stdioCommand: 'A stdio server needs command (the command that starts it).',
     stdioNoUrl: "A stdio server doesn't take url or headers.",
     needsUrl: (type: string) => `A ${type} server needs url.`,

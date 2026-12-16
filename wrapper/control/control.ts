@@ -4,8 +4,9 @@ import type { ToolPermissions } from '../tool-permissions.ts';
 import type { Words } from '../words/index.ts';
 import type { ActionKind, Policy } from './policy.ts';
 
-export const JARVIS_MCP = 'jarvis';
-export const JARVIS_PREFIX = `mcp__${JARVIS_MCP}__`;
+export const ROLES = ['conversation', 'screen', 'mac', 'memory', 'settings', 'debug'] as const;
+export type Role = (typeof ROLES)[number];
+export const MAC_MCP: Role = 'mac';
 const CONNECTOR_SERVER = 'claude_ai_';
 export const CONNECTOR_PREFIX = `mcp__${CONNECTOR_SERVER}`;
 
@@ -14,7 +15,7 @@ export const NOT_ALLOWED = 'The user did not allow it.';
 export const NOT_PASSED =
   "This call did not pass Jarvis's control, so it did not run. Call the tool as an ordinary tool call, not from code.";
 export const NOT_REACHABLE =
-  'Jarvis reaches MCP servers only through its jarvis MCP server, so this tool does not run.';
+  "Jarvis reaches only its own MCP servers, the servers the user added, their plugins' servers and the claude.ai connectors, so this tool does not run.";
 export const MAX_DETAIL = 1_000;
 export const TOO_LONG_TO_ASK =
   'This step is too long to show in full on the confirmation card. Make it shorter or split it into several steps, so the user can check what it does.';
@@ -32,7 +33,7 @@ export interface Asking {
   words(): Words;
 }
 
-export type RuleSource = (token: string, tool: string, input: Record<string, unknown>) => Promise<Rule>;
+export type RuleSource = (token: string, role: Role, tool: string, input: Record<string, unknown>) => Promise<Rule>;
 
 export interface ControlOptions {
   policy: Policy;
@@ -63,16 +64,20 @@ export class Control {
 
   async decide(token: string, toolName: string, input: unknown, asking: Asking): Promise<Verdict> {
     const args = objectOf(input);
+    const own = roleTool(toolName);
+    if (own) {
+      const rule = await this.#options.rules(token, own.role, own.tool, args);
+      const verdict = await this.#judge(rule, args, asking);
+      if (verdict.allowed && rule.type !== 'own') this.#give(token, toolName, args);
+      return verdict;
+    }
     if (toolName.startsWith(CONNECTOR_PREFIX)) {
       const [server = '', tool = ''] = toolName.slice('mcp__'.length).split(/__(.*)/s);
       return this.#server(toolName, server, tool, args, asking);
     }
-    if (!toolName.startsWith(JARVIS_PREFIX)) return refused(NOT_REACHABLE);
-    const tool = toolName.slice(JARVIS_PREFIX.length);
-    const rule = await this.#options.rules(token, tool, args);
-    const verdict = await this.#judge(rule, args, asking);
-    if (verdict.allowed && rule.type !== 'own') this.#give(token, tool, args);
-    return verdict;
+    const found = this.#options.permissions.find(toolName);
+    if (!found) return refused(NOT_REACHABLE);
+    return this.#server(toolName, found.server.name, found.tool, args, asking);
   }
 
   passed(token: string, tool: string, input: unknown): boolean {
@@ -155,6 +160,17 @@ export class Control {
   #give(token: string, tool: string, input: Record<string, unknown>): void {
     this.#grants.push({ token, tool, input, until: Date.now() + GRANT_MS });
   }
+}
+
+export function roleUrl(base: string, role: Role): string {
+  return `${base.replace(/\/+$/, '')}/${role}`;
+}
+
+export function roleTool(toolName: string): { role: Role; tool: string } | null {
+  if (!toolName.startsWith('mcp__')) return null;
+  const [server, tool] = toolName.slice('mcp__'.length).split(/__(.*)/s);
+  const role = ROLES.find((each) => each === server);
+  return role && tool ? { role, tool } : null;
 }
 
 export function connectorName(server: string): string {

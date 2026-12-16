@@ -132,7 +132,7 @@ const owners = new OwnerServers({
 const jarvisControl = new Control({
   policy,
   permissions,
-  rules: (token, tool, input) => jarvisRules({ conversations, fields, control, owners })(token, tool, input),
+  rules: (token, role, tool, input) => jarvisRules({ conversations, fields, control })(token, role, tool, input),
 });
 const claudeCode =
   config.harness === 'claude-code'
@@ -151,6 +151,7 @@ const claudeCode =
         setup,
         readable: () => debugReadable(debug, config.dataDir),
         extensions: store,
+        signIn: oauth,
         permissions,
         control: jarvisControl,
         openUrl: async (url) => (await macOpen(url)).ok,
@@ -193,6 +194,8 @@ async function startPi(): Promise<Harness> {
     actionTimeoutMs: config.actionTimeoutMs,
     extensions: store,
     control: jarvisControl,
+    owners,
+    openUrl: async (url) => (await macOpen(url)).ok,
   });
 }
 const inbox = new Inbox({ store, changed: () => conversations.broadcastAll({ type: 'inbox' }) });
@@ -275,7 +278,6 @@ const app = createApp({
   allowedOrigins: config.allowedOrigins,
   control,
   passes: jarvisControl,
-  owners,
   fields,
   always,
   memory: { memory, dreamer },

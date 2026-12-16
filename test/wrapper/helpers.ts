@@ -2,14 +2,15 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 import type { PromptImage } from '../../src/images.ts';
 import type { Language } from '../../src/language.ts';
 import type { Always } from '../../wrapper/always.ts';
 import { type AppOptions, createApp } from '../../wrapper/app.ts';
 import { AssistantNames } from '../../wrapper/assistant.ts';
-import { Control, JARVIS_PREFIX } from '../../wrapper/control/control.ts';
+import { Control, type Role, ROLES } from '../../wrapper/control/control.ts';
 import type { Driver, DriverAnswer, DriverTool } from '../../wrapper/control/cua.ts';
 import { DEFAULT_POLICY } from '../../wrapper/control/policy.ts';
 import type { ControlSetup } from '../../wrapper/control/tools.ts';
@@ -198,17 +199,15 @@ export function setup(
   const works = options.works ? worksFor(conversations, store) : null;
   const jarvisControl = new Control({
     policy: options.control?.policy ?? DEFAULT_POLICY,
-    permissions: new ToolPermissions(),
+    permissions: new ToolPermissions({ extensions: store }),
     rules: jarvisRules({
       conversations,
       fields,
       ...(options.control ? { control: options.control } : {}),
-      ...(options.owners ? { owners: options.owners } : {}),
     }),
   });
   const app = createApp({
     passes: jarvisControl,
-    ...(options.owners ? { owners: options.owners } : {}),
     conversations,
     spaces,
     fields,
@@ -397,11 +396,73 @@ export interface ToolAnswer {
   isError?: boolean;
 }
 
-export function throughControl(client: Client, jarvisControl: Control, context: HarnessContext) {
+export interface RoleClients {
+  listTools(): Promise<{ tools: Awaited<ReturnType<Client['listTools']>>['tools'] }>;
+  callTool(call: { name: string; arguments?: Record<string, unknown> }): ReturnType<Client['callTool']>;
+  roleOf(name: string): Promise<Role>;
+  instructions(): string;
+  close(): Promise<void>;
+}
+
+export async function connectRoles(
+  app: { fetch: (request: Request) => Response | Promise<Response> },
+  token: string,
+): Promise<RoleClients> {
+  const clients = new Map<Role, Client>();
+  for (const role of ROLES) {
+    const client = new Client({ name: 'test', version: '0' });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`http://${HOST}/mcp/${role}`), {
+        requestInit: { headers: { authorization: `Bearer ${token}` } },
+        fetch: async (input, init) => {
+          const request = new Request(input, init);
+          request.headers.set('host', HOST);
+          return await app.fetch(request);
+        },
+      }),
+    );
+    clients.set(role, client);
+  }
+  type Tools = Awaited<ReturnType<Client['listTools']>>['tools'];
+  const toolsOf = async (client: Client): Promise<Tools> =>
+    client.getServerCapabilities()?.tools ? (await client.listTools()).tools : [];
+  const macLast = [...clients].sort(([a], [b]) => Number(a === 'mac') - Number(b === 'mac'));
+  const listed = async () => {
+    const all: { role: Role; tools: Tools }[] = [];
+    for (const [role, client] of clients) all.push({ role, tools: await toolsOf(client) });
+    return all;
+  };
+  const roleOf = async (name: string): Promise<Role> => {
+    for (const [role, client] of macLast) {
+      if ((await toolsOf(client)).some((tool) => tool.name === name)) return role;
+    }
+    return 'conversation';
+  };
+  return {
+    listTools: async () => ({ tools: (await listed()).flatMap((each) => each.tools) }),
+    callTool: async (call) => {
+      const client = clients.get(await roleOf(call.name));
+      if (!client) throw new Error(`no server for ${call.name}`);
+      return await client.callTool(call);
+    },
+    roleOf,
+    instructions: () =>
+      [...clients.values()]
+        .map((client) => client.getInstructions() ?? '')
+        .filter(Boolean)
+        .join('\n\n'),
+    close: async () => {
+      for (const client of clients.values()) await client.close();
+    },
+  };
+}
+
+export function throughControl(client: RoleClients, jarvisControl: Control, context: HarnessContext) {
   return {
     async callTool(call: { name: string; arguments?: Record<string, unknown> }): Promise<ToolAnswer> {
       const input = call.arguments ?? {};
-      const verdict = await jarvisControl.decide(context.mcp.token, `${JARVIS_PREFIX}${call.name}`, input, {
+      const role = await client.roleOf(call.name);
+      const verdict = await jarvisControl.decide(context.mcp.token, `mcp__${role}__${call.name}`, input, {
         action: (request) => context.action(request),
         words: () => wordsFor(context.language()),
       });

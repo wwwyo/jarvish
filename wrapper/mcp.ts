@@ -5,13 +5,12 @@ import { z } from 'zod';
 import type { Always } from './always.ts';
 import type { AppBridge } from './app-calls.ts';
 import type { AssistantNames } from './assistant.ts';
-import { type Control, JARVIS_MCP, NOT_PASSED, type RuleSource } from './control/control.ts';
+import { type Control, MAC_MCP, type Role, ROLES, type RuleSource } from './control/control.ts';
 import type { DriverTools } from './control/cua.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
-import { controlRule, type ControlSetup, DRIVER_PREFIX, registerControlTools } from './control/tools.ts';
+import { controlRule, type ControlSetup, DRIVER_TOOLS, registerControlTools } from './control/tools.ts';
 import type { CompactRequest, Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools, type RestartPlace } from './debug.ts';
-import type { ElicitationAsker } from './elicitation.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import type { Fields } from './field.ts';
 import { registerFrameTools } from './frame-tools.ts';
@@ -22,9 +21,8 @@ import type { LegacyHeaderSecrets } from './legacy-header-secrets.ts';
 import type { McpOAuth } from './mcp-oauth.ts';
 import type { MemorySetup } from './memory/routes.ts';
 import { registerMemoryTools } from './memory/tools.ts';
-import { type OwnerServers, type OwnerTool, TOOL_SEPARATOR } from './owner-servers.ts';
 import type { SecretsKeychain } from './secrets.ts';
-import { ownerServersInstructions, serverInstructions } from './server-instructions.ts';
+import { roleInstructions } from './server-instructions.ts';
 import { ledger } from './setting-ledger.ts';
 import type { PluginServerRoutes } from './settings.ts';
 import { registerSetupTools } from './setup-tools.ts';
@@ -75,7 +73,6 @@ export interface McpDeps {
   secrets?: SecretsKeychain | undefined;
   control?: ControlSetup;
   passes?: Passes;
-  owners?: OwnerServers;
   debug?: RestartPlace & { settings: DebugSettings };
   language?: LanguageStore;
   assistant?: AssistantNames;
@@ -92,30 +89,26 @@ export type Passes = Pick<Control, 'passed'>;
 const NO_DRIVER: DriverTools = { ok: false, message: 'no driver' };
 const NOT_NEEDED: DriverTools = { ok: false, message: 'not listed for this request' };
 
-export async function handleMcp(request: Request, deps: McpDeps): Promise<Response> {
+export async function handleMcp(request: Request, role: string, deps: McpDeps): Promise<Response> {
   const { conversations } = deps;
   if (request.method !== 'POST') {
     return new Response('method not allowed', { status: 405, headers: { Allow: 'POST' } });
   }
   const token = bearer(request);
   const conversationId = token ? conversations.conversationForMcpToken(token) : null;
-  if (!conversationId) return new Response('unauthorized', { status: 401 });
+  if (!token || !conversationId) return new Response('unauthorized', { status: 401 });
+  const own = ROLES.find((each) => each === role);
+  if (!own) return new Response('no such MCP server', { status: 404 });
 
-  const needs = await needsOf(request);
-  const driverTools = !deps.control ? NO_DRIVER : needs.driver ? await deps.control.driver.tools() : NOT_NEEDED;
-  const owners: Owners =
-    deps.owners && needs.owners ? await ownersNow(deps.owners) : { tools: [], instructions: '', failed: [] };
-  if (needs.initialize && owners.failed.length > 0) {
-    const failed = owners.failed;
-    deps.conversations.emitFromTool(conversationId, () => ({
-      type: 'notice',
-      kind: 'failed',
-      message: deps.conversations.words().notice.serversFailed(failed),
-    }));
-  }
+  const driverTools =
+    own !== MAC_MCP || !deps.control
+      ? NO_DRIVER
+      : (await needsDriver(request))
+        ? await deps.control.driver.tools()
+        : NOT_NEEDED;
   const passed = (tool: string, input: Record<string, unknown>) =>
-    deps.passes?.passed(token as string, tool, input) ?? false;
-  const server = buildServer(deps, conversationId, driverTools, owners, passed);
+    deps.passes?.passed(token, `mcp__${own}__${tool}`, input) ?? false;
+  const server = buildServer(own, deps, conversationId, driverTools, passed);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
@@ -124,36 +117,17 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
   return transport.handleRequest(request);
 }
 
-interface Owners {
-  tools: OwnerTool[];
-  instructions: string;
-  failed: string[];
-}
-
-async function ownersNow(owners: OwnerServers): Promise<Owners> {
-  const [tools, instructions, failed] = await Promise.all([owners.tools(), owners.instructions(), owners.failed()]);
-  return { tools, instructions: tools.length > 0 ? ownerServersInstructions(instructions) : '', failed };
-}
-
-async function needsOf(request: Request): Promise<{ driver: boolean; owners: boolean; initialize: boolean }> {
+async function needsDriver(request: Request): Promise<boolean> {
   const body: unknown = await request
     .clone()
     .json()
     .catch(() => null);
-  const messages = (Array.isArray(body) ? body : [body]).filter(
-    (message): message is { method?: unknown; params?: { name?: unknown } } =>
-      message !== null && typeof message === 'object',
-  );
-  const called = (test: (name: string) => boolean) =>
-    messages.some(
-      ({ method, params }) => method === 'tools/call' && typeof params?.name === 'string' && test(params.name),
-    );
-  const methods = new Set(messages.map((message) => message.method));
-  return {
-    initialize: methods.has('initialize'),
-    driver: methods.has('tools/list') || called((name) => name.startsWith(DRIVER_PREFIX)),
-    owners: methods.has('tools/list') || methods.has('initialize') || called((name) => name.includes(TOOL_SEPARATOR)),
-  };
+  return (Array.isArray(body) ? body : [body]).some((message: unknown) => {
+    if (!message || typeof message !== 'object') return false;
+    const { method, params } = message as { method?: unknown; params?: { name?: unknown } };
+    if (method === 'tools/list') return true;
+    return method === 'tools/call' && typeof params?.name === 'string' && params.name in DRIVER_TOOLS;
+  });
 }
 
 type Passed = (tool: string, input: Record<string, unknown>) => boolean;
@@ -162,135 +136,83 @@ export interface RuleDeps {
   conversations: Pick<Conversations, 'conversationForMcpToken' | 'words' | 'snapshotNow'>;
   fields?: Pick<Fields, 'for'>;
   control?: ControlSetup;
-  owners?: Pick<OwnerServers, 'find'>;
 }
 
-export function jarvisRules({ conversations, fields, control, owners }: RuleDeps): RuleSource {
-  return async (token, tool, input) => {
+export function jarvisRules({ conversations, fields, control }: RuleDeps): RuleSource {
+  return async (token, role, tool, input) => {
     const conversationId = conversations.conversationForMcpToken(token);
     if (!conversationId) return { type: 'refuse', message: 'This conversation has ended.' };
-    if (control) {
-      const rule = await controlRule(tool, input, {
-        policy: control.policy,
-        ownPids: control.ownPids,
-        words: () => conversations.words(),
-        ...(fields ? { field: fields.for(conversationId) } : {}),
-        look: { snapshot: () => conversations.snapshotNow(conversationId) },
-      });
-      if (rule) return rule;
-    }
-    const owned = owners?.find(tool);
-    return owned ? { type: 'server', server: owned.server, tool: owned.tool } : { type: 'own' };
+    if (role !== MAC_MCP || !control) return { type: 'own' };
+    const rule = await controlRule(tool, input, {
+      policy: control.policy,
+      ownPids: control.ownPids,
+      words: () => conversations.words(),
+      ...(fields ? { field: fields.for(conversationId) } : {}),
+      look: { snapshot: () => conversations.snapshotNow(conversationId) },
+    });
+    return rule ?? { type: 'own' };
   };
 }
 
-function registerOwnerTools(
+type Register = (
   server: McpServer,
-  owners: OwnerServers,
-  tools: readonly OwnerTool[],
-  passed: Passed,
-  asker: ElicitationAsker,
-): void {
-  for (const tool of tools) {
-    server.registerTool(
-      tool.name,
-      {
-        ...(tool.title ? { title: tool.title } : {}),
-        description: tool.description,
-        inputSchema: ownerSchema(tool.inputSchema),
-      },
-      async (args: Record<string, unknown>, extra) => {
-        if (!passed(tool.name, args)) return { content: [{ type: 'text' as const, text: NOT_PASSED }], isError: true };
-        return owners.call(tool.name, args, asker, extra.signal);
-      },
-    );
-  }
-}
-
-function ownerSchema(inputSchema: Record<string, unknown>): z.ZodObject {
-  try {
-    const schema = z.fromJSONSchema(inputSchema as Parameters<typeof z.fromJSONSchema>[0]);
-    if (schema instanceof z.ZodObject) return schema;
-  } catch {
-    return z.looseObject({});
-  }
-  return z.looseObject({});
-}
-
-function buildServer(
-  {
-    conversations,
-    spaces,
-    frames,
-    appCalls,
-    fields,
-    vocabulary,
-    extensions,
-    oauth,
-    skillsFolder,
-    legacyHeaderSecrets,
-    secrets,
-    control,
-    debug,
-    language,
-    assistant,
-    always,
-    pluginServers,
-    setup,
-    works,
-    memory,
-    inbox,
-    owners,
-  }: McpDeps,
+  deps: McpDeps,
   conversationId: string,
   driverTools: DriverTools,
-  ownersNow: Owners,
+  passed: Passed,
+) => void;
+
+const ROLE_TOOLS: Record<Role, Register> = {
+  conversation: registerConversationTools,
+  screen: (server, { conversations, spaces, frames, control }, conversationId) =>
+    registerFrameTools(server, {
+      conversations,
+      spaces,
+      frames,
+      conversationId,
+      policy: control?.policy ?? DEFAULT_POLICY,
+    }),
+  mac: registerMacTools,
+  memory: (server, { memory }, conversationId) => {
+    if (memory) registerMemoryTools(server, memory.memory, memory.dreamer, conversationId);
+  },
+  settings: registerSettingsTools,
+  debug: (server, { debug }, conversationId) => {
+    if (!debug?.settings.on()) return;
+    registerDebugTools(server, {
+      settings: debug.settings,
+      dataDir: debug.dataDir,
+      platform: debug.platform,
+      run: debug.run,
+      conversationId,
+    });
+    registerTranscriptionTool(server, new EvalFolder(debug.dataDir));
+  },
+};
+
+function buildServer(
+  role: Role,
+  deps: McpDeps,
+  conversationId: string,
+  driverTools: DriverTools,
   passed: Passed,
 ): McpServer {
-  const debugOn = debug?.settings.on() === true;
-  const server = new McpServer(
-    { name: JARVIS_MCP, version: '0.2.0' },
-    {
-      instructions:
-        serverInstructions(
-          control !== undefined,
-          debugOn ? { repo: debug.settings.repo() } : undefined,
-          memory !== undefined,
-        ) + ownersNow.instructions,
-    },
-  );
-
-  registerFrameTools(server, {
-    conversations,
-    spaces,
-    frames,
-    conversationId,
-    policy: control?.policy ?? DEFAULT_POLICY,
+  const { debug, control, memory } = deps;
+  const instructions = roleInstructions(role, {
+    control: control !== undefined,
+    memory: memory !== undefined,
+    ...(debug?.settings.on() ? { debug: { repo: debug.settings.repo() } } : {}),
   });
+  const server = new McpServer({ name: role, version: '0.3.0' }, instructions ? { instructions } : {});
+  ROLE_TOOLS[role](server, deps, conversationId, driverTools, passed);
+  return server;
+}
 
-  server.registerTool(
-    SETTINGS_TOOL,
-    {
-      title: "Open Jarvis's settings window",
-      description: "Opens Jarvis's settings window.",
-      inputSchema: {},
-    },
-    async () => {
-      const listening = conversations.broadcast(conversationId, { type: 'open-settings' });
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text:
-              listening > 0
-                ? 'Opened the settings window.'
-                : 'Could not open it: no screen is connected. To show them as text, use extensions_list.',
-          },
-        ],
-      };
-    },
-  );
-
+function registerConversationTools(
+  server: McpServer,
+  { conversations, works, inbox }: McpDeps,
+  conversationId: string,
+): void {
   server.registerTool(
     CLEAR_TOOL,
     {
@@ -388,8 +310,72 @@ function buildServer(
       userTurn: () => conversations.userTurn(conversationId),
     });
   }
+}
 
-  if (memory) registerMemoryTools(server, memory.memory, memory.dreamer, conversationId);
+function registerMacTools(
+  server: McpServer,
+  { conversations, control, fields }: McpDeps,
+  conversationId: string,
+  driverTools: DriverTools,
+  passed: Passed,
+): void {
+  if (control) {
+    registerControlTools(server, {
+      ...control,
+      driverTools,
+      ...(fields ? { field: fields.for(conversationId) } : {}),
+      passed,
+      notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
+      words: () => conversations.words(),
+      look: { snapshot: () => conversations.snapshotNow(conversationId) },
+    });
+  }
+}
+
+function registerSettingsTools(
+  server: McpServer,
+  {
+    conversations,
+    appCalls,
+    vocabulary,
+    extensions,
+    oauth,
+    skillsFolder,
+    legacyHeaderSecrets,
+    secrets,
+    debug,
+    language,
+    assistant,
+    always,
+    pluginServers,
+    setup,
+    memory,
+  }: McpDeps,
+  conversationId: string,
+): void {
+  server.registerTool(
+    SETTINGS_TOOL,
+    {
+      title: "Open Jarvis's settings window",
+      description: "Opens Jarvis's settings window.",
+      inputSchema: {},
+    },
+    async () => {
+      const listening = conversations.broadcast(conversationId, { type: 'open-settings' });
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text:
+              listening > 0
+                ? 'Opened the settings window.'
+                : 'Could not open it: no screen is connected. To show them as text, use extensions_list.',
+          },
+        ],
+      };
+    },
+  );
+
   registerVocabularyTools(server, vocabulary);
   registerExtensionTools(server, {
     store: extensions,
@@ -428,42 +414,6 @@ function buildServer(
       words: () => conversations.words(),
     });
   }
-
-  if (control) {
-    registerControlTools(server, {
-      ...control,
-      driverTools,
-      ...(fields ? { field: fields.for(conversationId) } : {}),
-      passed,
-      notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
-      words: () => conversations.words(),
-      look: { snapshot: () => conversations.snapshotNow(conversationId) },
-    });
-  }
-
-  if (owners) {
-    registerOwnerTools(server, owners, ownersNow.tools, passed, {
-      action: (request) => conversations.actionFromTool(conversationId, request),
-      actionForm: (request) => conversations.actionFormFromTool(conversationId, request),
-      words: () => conversations.words(),
-      notice: (kind, message) =>
-        void conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
-      ...(control ? { openUrl: async (url: string) => (await control.openUrl(url)).ok } : {}),
-    });
-  }
-
-  if (debug && debugOn) {
-    registerDebugTools(server, {
-      settings: debug.settings,
-      dataDir: debug.dataDir,
-      platform: debug.platform,
-      run: debug.run,
-      conversationId,
-    });
-    registerTranscriptionTool(server, new EvalFolder(debug.dataDir));
-  }
-
-  return server;
 }
 
 function bearer(request: Request): string | null {

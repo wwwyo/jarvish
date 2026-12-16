@@ -1,14 +1,21 @@
 import { join } from 'node:path';
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { type InboxItem, inboxOrder, nextBack } from '../../src/inbox.ts';
 import type { HarnessContext } from '../../wrapper/harness.ts';
 import { Inbox } from '../../wrapper/inbox.ts';
 import { Store } from '../../wrapper/store.ts';
-import { clientHeaders, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import {
+  clientHeaders,
+  connectRoles,
+  FakeHarness,
+  HOST,
+  type RoleClients,
+  type Setup,
+  setup,
+  waitFor,
+} from './helpers.ts';
 
 let current: Setup | null = null;
 afterEach(async () => {
@@ -44,21 +51,12 @@ function holding() {
   return { s, harness, inbox, say, end, turns };
 }
 
-async function connect(s: Setup, token: string): Promise<Client> {
-  const transport = new StreamableHTTPClientTransport(new URL(`http://${HOST}/mcp`), {
-    requestInit: { headers: { authorization: `Bearer ${token}` } },
-    fetch: async (input, init) => {
-      const request = new Request(input, init);
-      request.headers.set('host', HOST);
-      return await s.app.fetch(request);
-    },
-  });
-  const client = new Client({ name: 'test', version: '0' });
-  await client.connect(transport);
+async function connect(s: Setup, token: string): Promise<RoleClients> {
+  const client = await connectRoles(s.app, token);
   return client;
 }
 
-async function call(client: Client, name: string, args: Record<string, unknown> = {}) {
+async function call(client: RoleClients, name: string, args: Record<string, unknown> = {}) {
   const result = (await client.callTool({ name, arguments: args })) as {
     content: { text?: string }[];
     isError?: boolean;
