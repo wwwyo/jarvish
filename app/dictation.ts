@@ -63,6 +63,11 @@ export class DictationKey {
     this.#talking = false;
     return turn;
   }
+
+  cut(): void {
+    this.ended();
+    this.#released = null;
+  }
 }
 
 export interface DictationParts {

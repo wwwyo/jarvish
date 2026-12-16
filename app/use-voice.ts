@@ -275,6 +275,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
 
     const again = (note: VoiceNote) => {
       if (stopped) return;
+      key.current?.cut();
       ownerDone();
       setVoice((now) => ({ ...now, link: null, state: 'away', note, progress: null, hearing: null, talking: false }));
       clearTimeout(timer);
@@ -434,6 +435,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         return;
       }
       clearTimeout(timer);
+      key.current?.cut();
       link.current?.stop();
       link.current = null;
       void join();
@@ -460,6 +462,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       giveUp.abort();
       clearTimeout(timer);
       languageChanged.current = null;
+      key.current?.cut();
       ownerDone();
       void unlisten.then((stop) => stop?.()).catch(() => undefined);
       link.current?.stop();

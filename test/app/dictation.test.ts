@@ -122,6 +122,25 @@ describe('the dictation key over a turn', () => {
     expect(key.ended()).toBe(held);
   });
 
+  it('drops a turn cut off with its voice session, so the first turn of the next one without the key goes to Jarvis', () => {
+    const key = new DictationKey(500);
+    key.pressed(held);
+    key.started(1_000);
+    key.released(1_200);
+    key.cut();
+    key.started(1_300);
+    expect(key.ended()).toBeNull();
+  });
+
+  it('keeps a key still held across a cut voice session for the next turn', () => {
+    const key = new DictationKey(500);
+    key.pressed(held);
+    key.started(1_000);
+    key.cut();
+    key.started(2_000);
+    expect(key.ended()).toBe(held);
+  });
+
   it('forgets the key once a turn ends, so the next turn without it goes to Jarvis', () => {
     const key = new DictationKey(500);
     key.pressed(held);
