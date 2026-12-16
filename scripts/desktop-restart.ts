@@ -2,9 +2,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { APP_ID, APP_NAME, DEFAULT_PORT } from '@meow/shared/desktop.ts';
-
 import { isBuildOf } from '../apps/server/build.ts';
+import { APP_ID, APP_NAME, DEFAULT_PORT } from '../packages/shared/src/desktop.ts';
 
 const root = join(import.meta.dirname, '..');
 const target = join(root, 'apps', 'desktop', 'src-tauri', 'target');

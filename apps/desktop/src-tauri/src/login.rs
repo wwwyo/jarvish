@@ -53,16 +53,26 @@ pub(crate) fn follow_the_app() {
         return;
     };
     let kept = fs::read_to_string(&file).ok();
-    if let Some(now) = moved_agent(kept.as_deref(), program)
+    if let Some(now) = moved_agent(kept.as_deref(), program, |path| Path::new(path).is_file())
         && let Err(error) = write_agent(&file, &now)
     {
         eprintln!("[meow] could not move opening at login to this app: {error}");
     }
 }
 
-fn moved_agent(kept: Option<&str>, program: &str) -> Option<String> {
-    let now = agent(program);
-    (kept? != now && in_app_bundle(program)).then_some(now)
+const BEFORE_MEOW: &str = "/Jarvis.app/Contents/MacOS/jarvis";
+
+fn moved_agent(kept: Option<&str>, program: &str, exists: impl Fn(&str) -> bool) -> Option<String> {
+    let opened = opened_at_login(kept?)?;
+    let left_behind = !exists(&opened) || opened.ends_with(BEFORE_MEOW);
+    (left_behind && opened != program && in_app_bundle(program)).then(|| agent(program))
+}
+
+fn opened_at_login(agent: &str) -> Option<String> {
+    let after = &agent[agent.find("<key>ProgramArguments</key>")?..];
+    let start = after.find("<string>")? + "<string>".len();
+    let end = start + after[start..].find("</string>")?;
+    Some(unescaped(&after[start..end]))
 }
 
 fn write_agent(file: &Path, text: &str) -> Result<(), String> {
@@ -113,6 +123,14 @@ fn agent(program: &str) -> String {
     )
 }
 
+fn unescaped(text: &str) -> String {
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+}
+
 fn escaped(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -123,7 +141,7 @@ fn escaped(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{APP_ID, agent, in_app_bundle, moved_agent};
+    use super::{APP_ID, agent, in_app_bundle, moved_agent, opened_at_login};
 
     #[test]
     fn starts_the_app_once_at_login() {
@@ -145,20 +163,37 @@ mod tests {
     }
 
     #[test]
-    fn moves_opening_at_login_to_the_app_that_runs() {
-        let before = agent(
-            "/Users/me/jarvish/src-tauri/target/release/bundle/macos/Jarvis.app/Contents/MacOS/jarvis",
-        );
+    fn moves_opening_at_login_only_from_an_app_left_behind() {
+        let jarvis = "/Users/me/jarvish/src-tauri/target/release/bundle/macos/Jarvis.app/Contents/MacOS/jarvis";
         let now = "/Users/me/jarvish/apps/desktop/src-tauri/target/release/bundle/macos/Meow.app/Contents/MacOS/meow";
-        assert_eq!(moved_agent(Some(&before), now), Some(agent(now)));
-        assert_eq!(moved_agent(Some(&agent(now)), now), None);
-        assert_eq!(moved_agent(None, now), None);
+        let elsewhere = "/Users/me/worktrees/a & b/Meow.app/Contents/MacOS/meow";
+        let all_there = |_: &str| true;
+        let none_there = |_: &str| false;
+        assert_eq!(
+            moved_agent(Some(&agent(jarvis)), now, all_there),
+            Some(agent(now))
+        );
+        assert_eq!(moved_agent(Some(&agent(elsewhere)), now, all_there), None);
+        assert_eq!(
+            moved_agent(Some(&agent(elsewhere)), now, none_there),
+            Some(agent(now))
+        );
+        assert_eq!(moved_agent(Some(&agent(now)), now, none_there), None);
+        assert_eq!(moved_agent(None, now, none_there), None);
         assert_eq!(
             moved_agent(
-                Some(&before),
-                "/Users/me/jarvish/apps/desktop/src-tauri/target/debug/meow"
+                Some(&agent(jarvis)),
+                "/Users/me/jarvish/apps/desktop/src-tauri/target/debug/meow",
+                none_there
             ),
             None
         );
+    }
+
+    #[test]
+    fn reads_back_the_program_it_opens() {
+        let program = "/Applications/Meow & Co.app/Contents/MacOS/meow";
+        assert_eq!(opened_at_login(&agent(program)).as_deref(), Some(program));
+        assert_eq!(opened_at_login("<plist/>"), None);
     }
 }

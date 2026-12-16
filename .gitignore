@@ -20,3 +20,7 @@ apps/fluid/Package.resolved
 apps/desktop/src-tauri/gen/
 # bun run sidecars
 apps/desktop/src-tauri/binaries/
+# builds left in checkouts from before apps/ and packages/
+/src-tauri/
+/hearing/
+/fluid/
