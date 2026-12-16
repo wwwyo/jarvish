@@ -6,8 +6,8 @@ import { MAX_IMAGE_BASE64 } from '../../src/images.ts';
 import { ALLOW } from '../../wrapper/answers.ts';
 import type { DriverAnswer } from '../../wrapper/control/cua.ts';
 import type { Decision } from '../../wrapper/control/policy.ts';
-import { SNAPSHOT_SESSION } from '../../wrapper/control/snapshot.ts';
-import { NO_PICTURE, NOTHING_READ, NOTHING_SEEN, SCREEN_LOOK_TOOL } from '../../wrapper/control/tools.ts';
+import { DRIVER_ELEMENT_LIMIT, SNAPSHOT_SESSION } from '../../wrapper/control/snapshot.ts';
+import { NO_PICTURE, NOTHING_READ, NOTHING_SEEN, PARTIAL, SCREEN_LOOK_TOOL } from '../../wrapper/control/tools.ts';
 import { clientHeaders, eventsOf, fakeDriver, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 const SAFARI = {
@@ -177,6 +177,7 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
     expect(looked.under[0]).toEqual({ role: 'AXStaticText', text: 'Retries are idempotent.' });
     expect(looked.around.map((row) => row.text)).toContain('Changelog');
     expect(text).not.toContain('hunter2');
+    expect(text).not.toContain(PARTIAL);
     expect(read('get_window_state')).toHaveLength(1);
   });
 
@@ -202,6 +203,18 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
     });
     await send('これ何？', 'k1', true);
     expect((await look()).content[0]?.text).toContain('"selected":"選んだ文"');
+  });
+
+  it('says to look at a picture when Cua Driver gave only part of a large window', async () => {
+    const element = { role: 'AXStaticText', value: 'Channel', frame: { x: 10, y: 10, w: 50, h: 20 } };
+    const { send, look } = await looking({
+      pointer: { x: 640, y: 310 },
+      windows: [SAFARI],
+      state: { elements: Array(DRIVER_ELEMENT_LIMIT).fill(element), observations: [] },
+    });
+    await send('これ何？', 'k1', true);
+    const text = (await look()).content[0]?.text ?? '';
+    expect(text.endsWith(PARTIAL)).toBe(true);
   });
 
   it('gives back the picture it took as image content when asked for one', async () => {

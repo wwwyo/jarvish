@@ -11,6 +11,7 @@ export const SNAPSHOT_IMAGE_EDGE = 1600;
 export const MAX_SNAPSHOT_TEXT = 12_000;
 const MAX_ROW_TEXT = 1_000;
 const UNDER_ROWS = 3;
+export const DRIVER_ELEMENT_LIMIT = 250;
 const SECURE = 'AXSecureTextField';
 const OWN_NAMES = [APP_NAME, APP_ID].map((name) => name.toLowerCase());
 
@@ -61,6 +62,7 @@ export interface ScreenSnapshot {
   pointer: Point | null;
   selected: string | null;
   rows: Row[];
+  partial: boolean;
   image: { data: string; mimeType: string } | null;
 }
 
@@ -143,6 +145,7 @@ async function read({ driver, selection }: Reader, target: Target): Promise<Snap
         pointer: target.pointer,
         selected: (await selected)?.trim() || null,
         rows,
+        partial: parsed.success && parsed.data.elements.length >= DRIVER_ELEMENT_LIMIT,
         image: image ? { data: image.data, mimeType: image.mimeType } : null,
       },
     };
@@ -185,6 +188,7 @@ export function lookedAt(snapshot: ScreenSnapshot): {
   under: { role: string; text: string }[];
   around: { role: string; text: string }[];
   cut?: true;
+  partial?: true;
 } {
   const { pointer } = snapshot;
   const under = pointer
@@ -216,6 +220,7 @@ export function lookedAt(snapshot: ScreenSnapshot): {
     under,
     around,
     ...(cut ? { cut: true as const } : {}),
+    ...(snapshot.partial ? { partial: true as const } : {}),
   };
 }
 

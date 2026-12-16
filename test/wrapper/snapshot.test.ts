@@ -47,6 +47,7 @@ describe('what a held window gives the model', () => {
       selected: null,
       rows: Array(20).fill(row),
       image: null,
+      partial: false,
     });
     expect(read.around.length).toBe(Math.floor(MAX_SNAPSHOT_TEXT / 900));
     expect(read.cut).toBe(true);
@@ -55,12 +56,20 @@ describe('what a held window gives the model', () => {
   it('puts the selected text first and counts it toward the limit', () => {
     const row = { role: 'AXStaticText', text: 'x'.repeat(900), frame: null };
     const selected = 's'.repeat(MAX_SNAPSHOT_TEXT - 900);
-    const read = lookedAt({ app: 'Notes', window: null, pointer: null, selected, rows: [row, row], image: null });
+    const read = lookedAt({
+      app: 'Notes',
+      window: null,
+      pointer: null,
+      selected,
+      rows: [row, row],
+      image: null,
+      partial: false,
+    });
     expect(read.selected).toBe(selected);
     expect(read.around).toHaveLength(1);
     expect(read.cut).toBe(true);
     expect(
-      lookedAt({ app: 'Notes', window: null, pointer: null, selected: null, rows: [], image: null }),
+      lookedAt({ app: 'Notes', window: null, pointer: null, selected: null, rows: [], image: null, partial: false }),
     ).not.toHaveProperty('selected');
   });
 
@@ -74,6 +83,7 @@ describe('what a held window gives the model', () => {
       selected,
       rows: [at],
       image: null,
+      partial: false,
     });
     expect(read.under).toEqual([{ role: 'AXStaticText', text: at.text }]);
     expect(read.around).toEqual([]);
