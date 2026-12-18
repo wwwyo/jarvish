@@ -176,7 +176,9 @@ export function meant(
   const own = (window: Listed) =>
     ownPids.includes(window.pid) || OWN_NAMES.includes(window.app_name.trim().toLowerCase());
   const front = shown.find((window) => window.layer === 0 && !own(window));
-  return front ? { window: front, pointer } : null;
+  if (!front) return null;
+  const titled = shown.find((window) => window.layer === 0 && window.pid === front.pid && titleOf(window) !== null);
+  return { window: titled ?? front, pointer };
 }
 
 export function lookedAt(snapshot: ScreenSnapshot): {
