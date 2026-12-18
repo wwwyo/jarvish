@@ -2,8 +2,6 @@ export const IFRAME = {
   say: 'navieSay',
 } as const;
 
-export const EARLIER_FRAME_NAMES = ['meow', 'jarvis'] as const;
-
 export const MAX_SAY = 200;
 
 export function saidInIframe(data: unknown, activated: boolean): string | null {

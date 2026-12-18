@@ -15,20 +15,6 @@ export const RESULT = join(target, 'desktop-restart.json');
 export const LOG = join(target, 'desktop-restart.log');
 export const BUILT = join(target, 'desktop-restart.built');
 const WRAPPER = '.app/Contents/MacOS/navie-server';
-const EARLIER = [
-  {
-    name: 'Meow',
-    program: 'meow',
-    wrapper: '.app/Contents/MacOS/meow-server',
-    app: join(target, 'release', 'bundle', 'macos', 'Meow.app'),
-  },
-  {
-    name: 'Jarvis',
-    program: 'jarvis',
-    wrapper: '.app/Contents/MacOS/jarvis-wrapper',
-    app: join(root, 'src-tauri', 'target', 'release', 'bundle', 'macos', 'Jarvis.app'),
-  },
-] as const;
 const PORT = Number(process.env.NAVIE_PORT ?? DEFAULT_PORT);
 
 export const OUTCOMES = {
@@ -149,15 +135,14 @@ async function waitUntilGone(pattern: string[], seconds: number): Promise<boolea
 }
 
 async function quit(): Promise<{ wasRunning: boolean; gone: boolean }> {
-  const programs = [PROGRAM, ...EARLIER.map((app) => app.program)].map((name) => ['-x', name]);
-  const wrappers = [WRAPPER, ...EARLIER.map((app) => app.wrapper)].map((path) => ['-f', path]);
-  const wasRunning = programs.some(running);
-  if (!wasRunning && !wrappers.some(running)) return { wasRunning, gone: true };
+  const program = ['-x', PROGRAM];
+  const wrapper = ['-f', WRAPPER];
+  const wasRunning = running(program);
+  if (!wasRunning && !running(wrapper)) return { wasRunning, gone: true };
   spawnSync('osascript', ['-e', `quit app id "${BUNDLE_ID}"`], { stdio: 'inherit' });
-  let gone = true;
-  for (const pattern of programs) gone = (await waitUntilGone(pattern, 30)) && gone;
-  for (const pattern of wrappers) gone = (await waitUntilGone(pattern, 10)) && gone;
-  return { wasRunning, gone };
+  const programGone = await waitUntilGone(program, 30);
+  const wrapperGone = await waitUntilGone(wrapper, 10);
+  return { wasRunning, gone: programGone && wrapperGone };
 }
 
 let building: string | undefined;
@@ -183,14 +168,14 @@ async function healthy(expected?: string): Promise<boolean> {
   }
 }
 
-async function openAndCheck(expected?: string, app = APP, program = PROGRAM): Promise<boolean> {
-  console.log(`\n$ open ${app}`);
-  if (spawnSync('open', [app], { stdio: 'inherit' }).status !== 0) return false;
+async function openAndCheck(expected?: string): Promise<boolean> {
+  console.log(`\n$ open ${APP}`);
+  if (spawnSync('open', [APP], { stdio: 'inherit' }).status !== 0) return false;
   for (let waited = 0; waited < 60; waited++) {
     await pause(1000);
-    if (running(['-x', program]) && (await healthy(expected))) {
+    if (running(['-x', PROGRAM]) && (await healthy(expected))) {
       await pause(5000);
-      return running(['-x', program]);
+      return running(['-x', PROGRAM]);
     }
   }
   return false;
@@ -222,7 +207,7 @@ async function restart(options: Options): Promise<{ status: Status; message: str
   const head = git('rev-parse', 'HEAD');
   const commit = git('rev-parse', '--short', 'HEAD');
   building = head;
-  const wasRunning = [PROGRAM, ...EARLIER.map((app) => app.program)].some((name) => running(['-x', name]));
+  const wasRunning = running(['-x', PROGRAM]);
   if (options.ifChanged && builtFrom() === head && existsSync(APP)) {
     return { status: 'up-to-date', message: `${commit} is already built: Navie was left as it is` };
   }
@@ -252,8 +237,6 @@ async function restart(options: Options): Promise<{ status: Status; message: str
     return { status: 'restarted', message: `Navie ${commit} is up${as}` };
   }
   const other = answered ? ` (127.0.0.1:${PORT} answered as ${answered})` : '';
-  const earlier = EARLIER.find((app) => existsSync(app.app));
-  if (!hadPrevious && earlier) return openEarlierAgain(earlier, commit, other);
   if (!hadPrevious)
     throw new Outcome('down', `Navie ${commit} did not come up${other}, and there was no previous app to put back`);
   console.log('\nthe new Navie did not come up: putting the previous one back');
@@ -267,22 +250,6 @@ async function restart(options: Options): Promise<{ status: Status; message: str
     );
   }
   throw new Outcome('down', `Navie ${commit} did not come up, and neither did the previous one after it was put back`);
-}
-
-async function openEarlierAgain(earlier: (typeof EARLIER)[number], commit: string, other: string): Promise<never> {
-  console.log(`\nthe new Navie did not come up: opening ${earlier.name}.app from before the move again`);
-  if (!(await quit()).gone)
-    throw new Outcome('down', `Navie ${commit} did not come up, and it would not quit to be replaced`);
-  if (await openAndCheck(undefined, earlier.app, earlier.program)) {
-    throw new Outcome(
-      'rolled-back',
-      `Navie ${commit} did not come up${other}, so ${earlier.name}.app from before the move is up again`,
-    );
-  }
-  throw new Outcome(
-    'down',
-    `Navie ${commit} did not come up, and neither did ${earlier.name}.app from before the move`,
-  );
 }
 
 function finish(status: Status, message: string): never {
