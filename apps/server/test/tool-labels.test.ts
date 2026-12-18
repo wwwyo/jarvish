@@ -20,10 +20,7 @@ describe('what a step is doing, in a few words', () => {
     expect(toolLabel('mcp__notion__search', { query: 'x' }, ja)).toBe('notion の search');
     expect(toolLabel('mcp__notion__search', { query: 'x' }, ja)).toBe('notion の search');
     expect(toolLabel('mcp__claude_ai_Gmail__search_threads', {}, en)).toBe('search_threads of Gmail');
-    expect(toolLabel('mcp__mac__launch_app', { name: 'Safari' }, ja)).toBe('Safari を開く');
-    expect(toolLabel('mcp__mac__open_url', { url: 'https://example.com/a' }, ja)).toBe('example.com を開く');
-    expect(toolLabel('mcp__mac__browser_navigate', { url: 'https://example.com' }, ja)).toBe('example.com を開く');
-    expect(toolLabel('mcp__mac__click', {}, ja)).toBe('Mac を操作');
+    expect(toolLabel('mcp__mac__get_window_state', { pid: 1 }, ja)).toBe('Mac の画面を読む');
     expect(toolLabel('Unknown', null, ja)).toBe('Unknown');
   });
 
@@ -31,7 +28,7 @@ describe('what a step is doing, in a few words', () => {
     expect(toolLabel('WebSearch', { query: 'tokyo weather' }, en)).toBe('Search "tokyo weather"');
     expect(toolLabel('Read', { file_path: '/Users/me/Meow/README.md' }, en)).toBe('Read README.md');
     expect(toolLabel('mcp__notion__search', {}, en)).toBe('search of notion');
-    expect(toolLabel('mcp__mac__launch_app', {}, en)).toBe('Open an app');
+    expect(toolLabel('mcp__mac__list_windows', {}, en)).toBe("Read the Mac's screen");
     expect(toolLabel('mcp__conversation__microphone_mute', {}, ja)).toBe('マイクをミュートする');
     expect(toolLabel('TodoWrite', {}, en)).toBe('Sort out what to do');
   });
@@ -45,7 +42,7 @@ describe('what a step is doing, in a few words', () => {
   it('leaves the tools that draw on the panel out of the steps', () => {
     expect(drawsOnPanel('mcp__screen__frame_add')).toBe(true);
     expect(drawsOnPanel('mcp__conversation__conversation_react')).toBe(true);
-    expect(drawsOnPanel('mcp__mac__browser_navigate')).toBe(false);
+    expect(drawsOnPanel('mcp__mac__get_window_state')).toBe(false);
     expect(drawsOnPanel('frame_add')).toBe(false);
   });
 });

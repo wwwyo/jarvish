@@ -16,7 +16,7 @@ import { ClaudeSignIn } from './claude-code/sign-in.ts';
 import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
 import { Control } from './control/control.ts';
 import { CuaDriver, cuaEnv, cuaProgram } from './control/cua.ts';
-import { macOpen, macQuit } from './control/open.ts';
+import { macOpen } from './control/open.ts';
 import { readPolicy } from './control/policy.ts';
 import { type ControlSetup, grantedOf } from './control/tools.ts';
 import { Conversations } from './conversations.ts';
@@ -102,8 +102,6 @@ rmSync(join(config.dataDir, 'control'), { recursive: true, force: true });
 const driver = new CuaDriver(cuaProgram(), cuaEnv(join(config.dataDir, 'cua-driver'), APP_ID));
 const control: ControlSetup = {
   driver,
-  openUrl: macOpen,
-  quitApp: macQuit,
   ownPids: appPids(),
   policy,
 };

@@ -173,26 +173,24 @@ describe('Pi as a harness', () => {
           ...driver,
           tools: async () => (ready ? { ok: true, tools: CUA_TOOLS } : { ok: false, message: 'starting' }),
         },
-        openUrl: async () => ({ ok: true, data: null }),
-        quitApp: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: DEFAULT_POLICY,
       },
     });
     const offered: string[][] = [];
-    const click = (context: { messages: Parameters<typeof getCurrentTools>[0] }) => {
-      const tool = getCurrentTools(context.messages).find((each) => each.name === 'mcp__mac__click');
+    const look = (context: { messages: Parameters<typeof getCurrentTools>[0] }) => {
+      const tool = getCurrentTools(context.messages).find((each) => each.name === 'mcp__mac__get_window_state');
       offered.push(Object.keys((tool?.parameters as { properties?: object } | undefined)?.properties ?? {}));
       return fauxAssistantMessage('はい');
     };
-    faux.setResponses([click, click]);
+    faux.setResponses([look, look]);
     await send(s, 'hi', 'k1');
     await waitFor(() => turnEnds(s).length === 1);
     ready = true;
     await send(s, 'もう一度', 'k2');
     await waitFor(() => turnEnds(s).length === 2);
-    expect(offered[0]).toEqual(['what']);
-    expect(offered[1]).toEqual(expect.arrayContaining(['pid', 'window_id', 'what']));
+    expect(offered[0]).toEqual([]);
+    expect(offered[1]).toEqual(expect.arrayContaining(['pid', 'window_id']));
   });
 
   it('streams the answer, ends the turn and keeps the talk', async () => {

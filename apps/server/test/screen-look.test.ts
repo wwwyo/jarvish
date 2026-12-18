@@ -93,16 +93,9 @@ async function looking(screen: Screen, lookPolicy: Decision = 'allow') {
   current = setup(harness, {
     control: {
       driver,
-      openUrl: async () => ({ ok: true, data: null }),
-      quitApp: async () => ({ ok: true, data: null }),
       ownPids: [99],
       policy: {
         look: lookPolicy,
-        open: 'allow',
-        visit: 'ask',
-        arrange: 'allow',
-        operate: 'ask',
-        quit: 'ask',
         panel: 'allow',
         rewrite: 'allow',
       },

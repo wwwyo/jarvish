@@ -1153,13 +1153,10 @@ describe('what the panel shows', () => {
     const { claude, turnId } = await sent(s, 'go', 'k1');
     await claude.hook('PreToolUse', { tool_name: 'WebSearch', tool_input: { query: '東京 天気' } });
     await claude.hook('PreToolUse', { tool_name: 'mcp__screen__frame_add', tool_input: {} });
-    await claude.hook('PreToolUse', {
-      tool_name: 'mcp__mac__browser_navigate',
-      tool_input: { url: 'https://example.com/a?b=c' },
-    });
+    await claude.hook('PreToolUse', { tool_name: 'mcp__mac__list_windows', tool_input: {} });
     expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'tool')).toEqual([
       { type: 'tool', turnId, phase: 'start', name: 'WebSearch', label: '「東京 天気」を検索' },
-      { type: 'tool', turnId, phase: 'start', name: 'mcp__mac__browser_navigate', label: 'example.com を開く' },
+      { type: 'tool', turnId, phase: 'start', name: 'mcp__mac__list_windows', label: 'Mac の画面を読む' },
     ]);
   });
 

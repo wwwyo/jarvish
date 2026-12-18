@@ -7,7 +7,7 @@
 
 [![CI](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml/badge.svg)](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-jarvish runs Meow, a personal AI for one owner, on the owner's Mac. Say or type whatever comes to mind, hands free, and Meow answers in text and with frames you can press, then does the work on your Mac.
+jarvish runs Meow, a personal AI for one owner, on the owner's Mac. Say or type whatever comes to mind, hands free, and Meow answers in text and with frames you can press: it explains what you see on your screen and how to use the tools in front of you.
 
 > **Early.** It runs on an Apple silicon Mac (macOS 13 or later), for one person, on your own Claude subscription or Anthropic API key. You build it from this repository.
 
@@ -18,7 +18,7 @@ Point at a page in another app and say "what is this?". Meow reads the window yo
 - **Hands free 🎙️**: the panel at the camera notch always listens.
 - **Answers you can press 💬**: Meow draws frames with choice buttons, lists and diagrams under its reply. A press is your reply.
 - **Asks before it acts 🙋**: when a step needs your yes, a card shows at the right edge, and you answer by click or by voice.
-- **Works your Mac 🖥️**: it opens apps and pages, arranges windows and operates apps and web pages, each step under an allow, ask or deny policy.
+- **Reads your screen 🖥️**: it reads the windows and web pages you point at, under an allow, ask or deny policy, and tells you how to do things there yourself.
 - **Remembers you 🧠**: what you say goes to a memory of Markdown files in Git, and Meow recalls it in later conversations.
 - **Types what you say ⌨️**: your words go into another app's text field.
 

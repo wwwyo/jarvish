@@ -481,7 +481,7 @@ describe('debug mode in the wrapper', () => {
     expect(harness.contexts).toHaveLength(2);
   });
 
-  it('restarts without a card, while operating the Mac still asks on it', async () => {
+  it('restarts without a card, while reading the Mac still asks on it where the policy says ask', async () => {
     const ran: string[][] = [];
     const driver = fakeDriver();
     const { s, harness, repo } = started({
@@ -491,16 +491,9 @@ describe('debug mode in the wrapper', () => {
       },
       control: {
         driver,
-        openUrl: async () => ({ ok: true, data: null }),
-        quitApp: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: {
-          look: 'allow',
-          open: 'allow',
-          visit: 'ask',
-          arrange: 'allow',
-          operate: 'ask',
-          quit: 'ask',
+          look: 'ask',
           panel: 'allow',
           rewrite: 'allow',
         },
@@ -518,23 +511,23 @@ describe('debug mode in the wrapper', () => {
 
     const context = harness.contexts[0];
     if (!context) throw new Error('no harness session');
-    const click = throughControl(client, s.meowControl, context).callTool({
-      name: 'click',
-      arguments: { pid: 501, window_id: 7, element_token: 's0000002a:3', what: 'Save' },
+    const read = throughControl(client, s.meowControl, context).callTool({
+      name: 'get_window_state',
+      arguments: { pid: 501, window_id: 7 },
     });
     const action = await waitFor(() => actions()[0]);
-    expect(action.type === 'action' && action.question).toContain('Save');
-    expect(driver.calls.some((call) => call.name === 'click')).toBe(false);
+    expect(action.type === 'action' && action.kind).toBe('permission');
+    expect(driver.calls.some((call) => call.name === 'get_window_state')).toBe(false);
     if (action.type !== 'action') throw new Error('no action');
     await s.app.request(`/conversations/c1/answers/${action.actionId}`, {
       method: 'POST',
       headers: clientHeaders(),
       body: JSON.stringify({ choice: 'allow' }),
     });
-    expect((await click).isError).toBeFalsy();
+    expect((await read).isError).toBeFalsy();
     expect(driver.calls).toContainEqual({
-      name: 'click',
-      args: { pid: 501, window_id: 7, element_token: 's0000002a:3', session: 'meow' },
+      name: 'get_window_state',
+      args: { pid: 501, window_id: 7, session: 'meow' },
     });
     await client.close();
   });

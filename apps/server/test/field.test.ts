@@ -30,8 +30,6 @@ async function started(policy: Partial<Policy> = {}) {
   current = setup(harness, {
     control: {
       driver: fakeDriver(),
-      openUrl: async () => ({ ok: true, data: null }),
-      quitApp: async () => ({ ok: true, data: null }),
       ownPids: [],
       policy: { ...DEFAULT_POLICY, ...policy },
     },

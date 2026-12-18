@@ -102,24 +102,17 @@ describe("Meow's own MCP servers", () => {
     }
     expect(instructions).toContain('meow-screen');
     expect(instructions).toContain('meow-settings');
-    expect(instructions).not.toContain('meow-mac');
-    expect(roleInstructions('mac', { control: true, memory: false })).toContain('meow-mac');
+    expect(instructions).not.toContain('screen_look');
+    expect(roleInstructions('mac', { control: true, memory: false })).toContain('screen_look');
   });
 
   it('keeps every tool and argument description to a phrase: how to use them is in the skills', async () => {
     const { client } = await started({
       control: {
         driver: fakeDriver(),
-        openUrl: async () => ({ ok: true, data: null }),
-        quitApp: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: {
           look: 'allow',
-          open: 'allow',
-          visit: 'ask',
-          arrange: 'allow',
-          operate: 'ask',
-          quit: 'ask',
           panel: 'allow',
           rewrite: 'allow',
         },
@@ -133,7 +126,7 @@ describe("Meow's own MCP servers", () => {
       inbox: true,
     });
     const { tools } = await client.listTools();
-    expect(tools.some((tool) => tool.name === 'run_steps')).toBe(true);
+    expect(tools.some((tool) => tool.name === 'get_window_state')).toBe(true);
     expect(tools.some((tool) => tool.name === 'work_list')).toBe(true);
     expect(tools.some((tool) => tool.name === 'debug_restart')).toBe(true);
     for (const tool of tools) {
@@ -153,8 +146,6 @@ describe("Meow's own MCP servers", () => {
     const { client } = await started({
       control: {
         driver: { ...fakeDriver(), tools: () => starting },
-        openUrl: async () => ({ ok: true, data: null }),
-        quitApp: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: DEFAULT_POLICY,
       },
@@ -163,7 +154,7 @@ describe("Meow's own MCP servers", () => {
     expect(textOf(reacted)).toBe(REACTED);
     const list = client.listTools();
     listed({ ok: true, tools: CUA_TOOLS });
-    expect((await list).tools.some((tool) => tool.name === 'click')).toBe(true);
+    expect((await list).tools.some((tool) => tool.name === 'get_window_state')).toBe(true);
   });
 
   it('puts a reaction on the words of the turn in progress, in place of an answer in words', async () => {
@@ -507,23 +498,16 @@ describe("Meow's own MCP servers", () => {
     expect(await (await fetched).json()).toMatchObject({ ok: false });
   });
 
-  it("asks on the conversation's card before operating the Mac, and acts once the owner allows", async () => {
+  it("asks on the conversation's card before reading the Mac where the policy says ask, and reads once allowed", async () => {
     const harness = new FakeHarness();
     harness.onSend = () => {};
     const driver = fakeDriver();
     current = setup(harness, {
       control: {
         driver,
-        openUrl: async () => ({ ok: true, data: null }),
-        quitApp: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: {
-          look: 'allow',
-          open: 'allow',
-          visit: 'ask',
-          arrange: 'allow',
-          operate: 'ask',
-          quit: 'ask',
+          look: 'ask',
           panel: 'allow',
           rewrite: 'allow',
         },
@@ -540,17 +524,13 @@ describe("Meow's own MCP servers", () => {
     const connected = await connect(s, context.mcp.token);
     const client = throughControl(connected, s.meowControl, context);
     const names = (await connected.listTools()).tools.map((tool) => tool.name);
-    expect(names).toEqual(
-      expect.arrayContaining(['open_url', 'launch_app', 'set_window_frame', 'browser_click', 'app_quit']),
-    );
+    expect(names).toEqual(expect.arrayContaining(['list_windows', 'get_window_state', 'get_browser_state']));
+    expect(names).not.toContain('click');
 
-    const call = client.callTool({
-      name: 'click',
-      arguments: { pid: 501, window_id: 7, element_token: 's0000002a:3', what: '保存ボタンを押す' },
-    });
+    const call = client.callTool({ name: 'get_window_state', arguments: { pid: 501, window_id: 7 } });
     const action = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
-    expect(action.type === 'action' && action.question).toContain('保存ボタンを押す');
-    expect(driver.calls.some((call) => call.name === 'click')).toBe(false);
+    expect(action.type === 'action' && action.question).toContain('Mac の画面を読みます');
+    expect(driver.calls.some((call) => call.name === 'get_window_state')).toBe(false);
     const stored = s.store.events('c1', 0).find((event) => event.type === 'action');
     if (stored?.type !== 'action') throw new Error('no action');
     await s.app.request(`/conversations/c1/answers/${stored.actionId}`, {
@@ -560,8 +540,8 @@ describe("Meow's own MCP servers", () => {
     });
     expect((await call).isError).toBeFalsy();
     expect(driver.calls).toContainEqual({
-      name: 'click',
-      args: { pid: 501, window_id: 7, element_token: 's0000002a:3', session: 'meow' },
+      name: 'get_window_state',
+      args: { pid: 501, window_id: 7, session: 'meow' },
     });
   });
 
@@ -572,16 +552,9 @@ describe("Meow's own MCP servers", () => {
     current = setup(harness, {
       control: {
         driver,
-        openUrl: async () => ({ ok: true, data: null }),
-        quitApp: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: {
-          look: 'allow',
-          open: 'allow',
-          visit: 'ask',
-          arrange: 'allow',
-          operate: 'ask',
-          quit: 'ask',
+          look: 'ask',
           panel: 'allow',
           rewrite: 'allow',
         },
@@ -599,21 +572,18 @@ describe("Meow's own MCP servers", () => {
     if (!context) throw new Error('no harness session');
     const client = throughControl(await connect(s, context.mcp.token), s.meowControl, context);
 
-    const call = client.callTool({
-      name: 'click',
-      arguments: { pid: 501, window_id: 7, element_token: 's0000002a:3', what: '保存ボタンを押す' },
-    });
+    const call = client.callTool({ name: 'get_window_state', arguments: { pid: 501, window_id: 7 } });
     await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
     const res = await send('それより今何時？', 'k2');
     expect(await res.json()).toMatchObject({ added: true });
     expect(harness.added).toEqual(['それより今何時？']);
     expect(eventsOf(s.store, 'c1').some((event) => event.type === 'action-closed')).toBe(false);
-    expect(driver.calls.some((call) => call.name === 'click')).toBe(false);
+    expect(driver.calls.some((call) => call.name === 'get_window_state')).toBe(false);
     expect(await (await send('許可', 'k3')).json()).toMatchObject({ choice: 'allow' });
     expect((await call).isError).toBeFalsy();
     expect(driver.calls).toContainEqual({
-      name: 'click',
-      args: { pid: 501, window_id: 7, element_token: 's0000002a:3', session: 'meow' },
+      name: 'get_window_state',
+      args: { pid: 501, window_id: 7, session: 'meow' },
     });
     expect(harness.sent).toEqual(['hi']);
   });

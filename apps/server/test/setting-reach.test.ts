@@ -131,16 +131,9 @@ async function everything(name: 'claude-code' | 'pi' = 'claude-code') {
     legacyHeaderSecrets: fakeLegacyHeaderSecrets().legacy,
     control: {
       driver: fakeDriver(),
-      openUrl: async () => ({ ok: true, data: null }),
-      quitApp: async () => ({ ok: true, data: null }),
       ownPids: [],
       policy: {
         look: 'allow',
-        open: 'allow',
-        visit: 'ask',
-        arrange: 'allow',
-        operate: 'ask',
-        quit: 'ask',
         panel: 'allow',
         rewrite: 'allow',
       },
