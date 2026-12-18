@@ -1,10 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { type CommandModel, DEFAULT_COMMAND_MODEL, isCommandModel } from '@meow/shared/command-model.ts';
-import { checkCommands, type Command, defaultCommands } from '@meow/shared/commands.ts';
-import { dictationKeyFrom, type HeldKey } from '@meow/shared/dictation-key.ts';
-import type { Language } from '@meow/shared/language.ts';
 import { PERMISSION_MODES, type PermissionMode } from '@meow/shared/permission-mode.ts';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -14,7 +10,6 @@ import { FRAME_READ, type FrameRead, MAX_FRAME_READS } from './frame-fetch.ts';
 import { KeptList } from './kept-list.ts';
 import type { Keychain } from './keychain.ts';
 import type { Plugins } from './plugins.ts';
-import { wordsFor } from './words/index.ts';
 
 export interface SettingStore {
   setting(key: string): string | null;
@@ -24,10 +19,6 @@ export interface SettingStore {
 const AUTH = 'claude-auth';
 const ONBOARDED = 'onboarded';
 const PERMISSION_MODE = 'claude-permission-mode';
-const DICTATION = 'dictation';
-const COMMANDS = 'dictation-commands';
-const COMMAND_MODEL = 'dictation-command-model';
-const DICTATION_KEY_SETTING = 'dictation-key';
 const FRAME_READS = 'frame-reads';
 
 export class Setup implements ClaudeSetup {
@@ -75,56 +66,12 @@ export class Setup implements ClaudeSetup {
     this.#store.setSetting(PERMISSION_MODE, mode);
   }
 
-  dictation(): boolean {
-    return this.#store.setting(DICTATION) !== 'off';
-  }
-
-  setDictation(on: boolean): void {
-    this.#store.setSetting(DICTATION, on ? 'on' : 'off');
-  }
-
-  dictationKey(): HeldKey[] {
-    const kept = this.#store.setting(DICTATION_KEY_SETTING);
-    return dictationKeyFrom(kept === null ? null : parsedJson(kept));
-  }
-
-  setDictationKey(keys: HeldKey[]): void {
-    this.#store.setSetting(DICTATION_KEY_SETTING, JSON.stringify(keys));
-  }
-
-  commands(language: Language): Command[] {
-    const kept = this.#store.setting(COMMANDS);
-    const checked = kept === null ? null : checkCommands(parsedJson(kept));
-    return checked?.ok ? checked.commands : defaultCommands(wordsFor(language).commands.send);
-  }
-
-  setCommands(commands: Command[]): void {
-    this.#store.setSetting(COMMANDS, JSON.stringify(commands));
-  }
-
-  commandModel(): CommandModel {
-    const kept = this.#store.setting(COMMAND_MODEL);
-    return isCommandModel(kept) ? kept : DEFAULT_COMMAND_MODEL;
-  }
-
-  setCommandModel(model: CommandModel): void {
-    this.#store.setSetting(COMMAND_MODEL, model);
-  }
-
   onboarded(): boolean {
     return this.#store.setting(ONBOARDED) === 'yes';
   }
 
   setOnboarded(done: boolean): void {
     this.#store.setSetting(ONBOARDED, done ? 'yes' : 'no');
-  }
-}
-
-function parsedJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
   }
 }
 

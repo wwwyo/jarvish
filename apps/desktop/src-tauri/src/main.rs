@@ -20,11 +20,9 @@ use tauri::{
 mod app_menu;
 mod beside;
 mod carrying;
-mod dictation;
 mod edge;
 mod eval;
 mod glass;
-mod holding;
 mod hover;
 mod line_log;
 mod link;
@@ -34,6 +32,7 @@ mod looking;
 mod notch;
 mod one_window;
 mod pointing;
+mod selection;
 mod voice;
 mod voice_kit;
 
@@ -576,13 +575,7 @@ fn main() {
             edge::hide_edge,
             edge::focus_edge,
             edge::release_edge,
-            dictation::dictation_destination,
-            holding::dictation_key_set,
-            dictation::dictation_type,
-            dictation::dictation_press_key,
-            dictation::dictation_field_read,
-            dictation::dictation_field_selected,
-            dictation::dictation_field_replace
+            selection::selected_text
         ])
         .on_window_event(|window, event| {
             let WindowEvent::CloseRequested { api, .. } = event else {
@@ -615,7 +608,6 @@ fn main() {
             });
             edge::watch_edges(app.handle().clone());
             hover::watch_pointer(app.handle().clone());
-            holding::listen();
             login::follow_the_app();
             if !listening(port()) {
                 match start_wrapper() {

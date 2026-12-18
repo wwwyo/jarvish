@@ -766,147 +766,6 @@ button.context {
   color: var(--red-467);
 }
 
-.schedule-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  padding: 8px 8px 8px 14px;
-  box-sizing: border-box;
-}
-
-.schedule-row-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.schedule-row-text strong {
-  overflow: hidden;
-  font-size: 13.5px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.schedule-row[data-off] .schedule-row-text strong {
-  color: var(--row-quiet);
-}
-
-.schedule-row-text span {
-  overflow: hidden;
-  color: var(--row-quiet);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.schedule-row .icon-button,
-.schedule-add {
-  border-color: transparent;
-  background: transparent;
-  color: var(--row-quiet);
-  transition:
-    color 160ms var(--ease-out),
-    background-color 160ms var(--ease-out);
-}
-
-.schedule-row .icon-button:is(:hover, [data-hover]),
-.schedule-add:is(:hover, [data-hover]) {
-  background: var(--row-hover);
-  color: var(--settings-text);
-}
-
-.schedule-row .icon-button:focus-visible,
-.schedule-add:focus-visible {
-  box-shadow: 0 0 0 2px var(--ui-ring-border);
-}
-
-.schedule-row .icon-button + .icon-button {
-  margin-inline-start: -10px;
-}
-
-.schedule-add {
-  align-self: flex-start;
-  margin-inline-start: -10px;
-  padding-inline: 10px;
-}
-
-.schedule-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 16px;
-  border: 1px solid var(--row-line);
-  border-radius: 12px;
-  background: var(--row-fill);
-}
-
-.schedule-when {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.schedule-when > legend {
-  margin-bottom: 6px;
-  padding: 0;
-  font-size: calc(var(--ui-font-size) - 0.0625rem);
-  font-weight: 500;
-}
-
-.schedule-when > :is(.form-field, .command-value) {
-  align-self: stretch;
-}
-
-.schedule-kind {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--settings-fill-strong);
-}
-
-.schedule-kind [data-slot="button"] {
-  height: 24px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--row-quiet);
-  font-size: 12px;
-  transition:
-    color 160ms var(--ease-out),
-    background-color 160ms var(--ease-out);
-}
-
-.schedule-kind [data-slot="button"]:is(:hover, [data-hover]) {
-  color: var(--settings-text);
-}
-
-.schedule-kind [data-slot="button"][aria-pressed="true"] {
-  background: color-mix(in srgb, var(--white) 16%, transparent);
-  color: var(--settings-text);
-}
-
-.schedule-kind [data-slot="button"]:focus-visible {
-  box-shadow: 0 0 0 2px var(--ui-ring-border);
-}
-
-.schedule-editor-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
 .settings-warning {
   color: var(--orange-349);
 }
@@ -1538,22 +1397,6 @@ button.context {
   display: block;
 }
 
-.notch-into {
-  display: inline-grid;
-  place-items: center;
-  min-width: 24px;
-  height: 26px;
-  color: var(--blue-651);
-}
-
-.notch-into[data-into="secure"] {
-  color: var(--notch-quiet);
-}
-
-.notch-into svg {
-  display: block;
-}
-
 .notch-controls .context {
   display: inline-grid;
   place-items: center;
@@ -1729,17 +1572,6 @@ button.context {
 .notch-signal[data-state="waiting"] .notch-bar {
   --signal: var(--orange-625);
   animation: signal-beat 1.6s ease-out infinite;
-}
-
-.notch-signal[data-into="field"] .notch-bar {
-  --signal: var(--blue-651);
-}
-
-.notch-signal[data-into="secure"] .notch-bar {
-  --rest: 0.1;
-  --signal: var(--gray-567);
-  opacity: 0.4;
-  animation: none;
 }
 
 .notch-signal[data-ring] {
@@ -3804,23 +3636,6 @@ html:has(.setup-screen) {
   color: var(--setup-quiet);
 }
 
-.judge-key {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.judge-key .settings-sub {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.judge-key [data-slot="password-input"] {
-  flex: 1;
-  min-width: 0;
-}
-
 .model-scores {
   display: flex;
   gap: 14px;
@@ -4897,13 +4712,6 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
-}
-
-.dictation-key {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
 }
 
 .debug-actions {

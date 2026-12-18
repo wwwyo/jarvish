@@ -1,6 +1,6 @@
 import type { ActionKind, ActionOption, ActionRequest } from '@meow/shared/action.ts';
 import type { AppCall } from '@meow/shared/app-settings.ts';
-import type { FieldCall } from '@meow/shared/field.ts';
+import type { SelectionCall } from '@meow/shared/selection.ts';
 import type { TurnFrom } from '@meow/shared/turn-from.ts';
 import type { WorkEvent } from '@meow/shared/work.ts';
 
@@ -92,7 +92,7 @@ export type LiveEvent =
   | { type: 'mute'; turnId: string | null }
   | { type: 'setting'; key: SettingKey }
   | { type: 'app-call'; callId: string; call: AppCall }
-  | { type: 'field-call'; callId: string; call: FieldCall }
+  | { type: 'selection-call'; callId: string; call: SelectionCall }
   | { type: 'inbox' }
   | { type: 'extensions' };
 

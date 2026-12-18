@@ -1,20 +1,7 @@
-import type { HeldKey } from '@meow/shared/dictation-key.ts';
 import type { Effort } from '@meow/shared/effort.ts';
 
 import type { FactKind } from '../wrapper.ts';
 import type { Messages } from './en.ts';
-
-const HELD_KEY_NAMES: Record<HeldKey, string> = {
-  AltRight: '右 Option',
-  AltLeft: '左 Option',
-  MetaRight: '右 Command',
-  MetaLeft: '左 Command',
-  ControlRight: '右 Control',
-  ControlLeft: '左 Control',
-  ShiftRight: '右 Shift',
-  ShiftLeft: '左 Shift',
-  Fn: 'Fn',
-};
 
 export const ja: Messages = {
   panelTitle: 'Meow',
@@ -39,18 +26,6 @@ export const ja: Messages = {
   notchVoiceUnsupported: 'このコンピュータでは声が使えません',
   mute: 'マイクをミュート',
   signalMuted: 'マイクはミュート中',
-  dictationInto: (app: string) => `キーを押している間の言葉は ${app} に入力します`,
-  dictationSecure: (app: string) => `${app} のパスワード欄なので入力しません`,
-  dictationKey: 'ディクテーションのキー',
-  dictationKeyChange: '変更',
-  dictationKeyRecording: 'キーを押してから離してください。Esc で取り消します。',
-  dictationKeyNotModifier:
-    'ディクテーションのキーにできるのは Option・Command・Control・Shift・Fn だけです。ほかのキーは押している間ずっと文字が入ってしまいます。',
-  dictationKeyTooMany: (max: number) => `ディクテーションのキーは ${max} 個までです。`,
-  heldKey: (key: HeldKey) => HELD_KEY_NAMES[key],
-  dictationOn: 'ディクテーション',
-  dictationNote:
-    'ディクテーションのキーを押している間に話した言葉は、Meow ではなくキーボードのフォーカスがある所にそのまま入力します。押していないときの言葉は常に Meow に届きます。入力するのはキーを離した瞬間ではなく、話し終わりを聞き取ったときです。パスワード欄には入力しません。コマンドはキーを押さずに言います（「コマンド」を見てください）。',
   signalHeard: '聞き取りました',
   signalReacted: '受け取りました',
   unmute: 'ミュートを解除',
@@ -438,38 +413,6 @@ export const ja: Messages = {
   onboardingNameLead: 'Meow のままでも、好きな名前をつけても大丈夫です。あとで設定から変えられます。',
   onboardingCallingTitle: '呼び方',
   onboardingCallingLead: '声で呼ぶときの言い方を、言うとおりに書いてください。',
-  commandsTitle: 'コマンド',
-  commandsNote:
-    'ディクテーションのキーを押さずに Meow に言った言葉がコマンドの名前や説明に合うと、Meow が答える前にその操作をすぐにします。送信と文の入力は、最後にディクテーションで入力したアプリがまだ前面にあるときだけそこに行います。「判定モデル」で選んだモデルのキーが要ります。',
-  commandsUnreadable: 'コマンドを読めませんでした。',
-  judgeTitle: '判定モデル',
-  judgeLead:
-    'ディクテーションのキーを押さずに Meow に言った言葉が、コマンドなのかを判定するモデルです。Meow が聞き取れなかったカードへの返事もこのモデルで読みます。キーがない間は判定せず、話した言葉はそのまま Meow に届きます。',
-  judgeModels: '音声コマンドを判定するモデル',
-  judgeKeyKept: (name) => `API キーはキーチェーンに保存済みです（${name}）`,
-  judgeKeyMissing: (name) => `API キーがまだありません（${name}）`,
-  judgeKeyPlaceholder: 'API キーを貼り付け',
-  commandAdd: 'コマンドを追加',
-  commandEdit: (name) => `「${name}」を編集`,
-  commandRemove: (name) => `「${name}」を削除`,
-  commandName: '名前',
-  commandNameHint: 'カレンダー',
-  commandDescription: 'いつ使うか',
-  commandDescriptionHint: '今日の予定を見たいとき',
-  commandDoes: '操作',
-  commandKindUrl: 'URL',
-  commandKindApp: 'アプリ',
-  commandKindSnippet: '定型文',
-  commandUrlHint: 'https://calendar.google.com',
-  commandAppHint: 'Slack、または com.tinyspeck.slackmacgap',
-  commandSnippetHint: 'よろしくお願いします。',
-  commandSendKey: '送信キー',
-  commandSends: (key) => `${key} で送信`,
-  commandOpensUrl: (url) => `${url} を開く`,
-  commandOpensApp: (app) => `${app} を開く`,
-  commandTypes: (text) => `「${text}」を入力`,
-  commandSave: '保存',
-  commandCancel: 'キャンセル',
   debugTitle: 'デバッグ',
   debugMode: 'デバッグモード',
   debugRepo: 'jarvish のフォルダ',

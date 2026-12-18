@@ -3,7 +3,6 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { serve } from '@hono/node-server';
-import { commandModelKey } from '@meow/shared/command-model.ts';
 import { APP_ID } from '@meow/shared/desktop.ts';
 
 import { Always } from './always.ts';
@@ -22,12 +21,10 @@ import { type ControlSetup, grantedOf } from './control/tools.ts';
 import { Conversations } from './conversations.ts';
 import { debugReadable, DebugSettings, ownCheckout, RestartWatch } from './debug.ts';
 import { finishExtensionForm } from './extensions.ts';
-import { Fields } from './field.ts';
 import { Frames } from './frames.ts';
 import type { Harness } from './harness.ts';
 import { Inbox } from './inbox.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
-import { jevReader } from './jev.ts';
 import { Keychain } from './keychain.ts';
 import { macLanguage } from './language.ts';
 import { legacyHeaderSecrets } from './legacy-header-secrets.ts';
@@ -41,6 +38,7 @@ import { Memory } from './memory/memory.ts';
 import { type OwnerServer, OwnerServers } from './owner-servers.ts';
 import { claudePluginsDir, pluginMcpServers, Plugins, pluginServers } from './plugins.ts';
 import { moveKeptHeaders, secretsKeychain } from './secrets.ts';
+import { Selections } from './selection.ts';
 import { finishApiKey } from './setup-tools.ts';
 import { askFolders, Setup } from './setup.ts';
 import { placeShippedSkills } from './shipped-skills.ts';
@@ -128,7 +126,7 @@ const owners = new OwnerServers({
 const meowControl = new Control({
   policy,
   permissions,
-  rules: (token, role, tool, input) => meowRules({ conversations, fields, control })(token, role, tool, input),
+  rules: (token, role, tool, input) => meowRules({ conversations, control })(token, role, tool, input),
 });
 const claudeCode =
   config.harness === 'claude-code'
@@ -203,7 +201,6 @@ const conversations = new Conversations({
   harness,
   mcpUrl: `${base}/mcp`,
   actionTimeoutMs: config.actionTimeoutMs,
-  readAnswer: jevReader({ readKey: () => secretsKeychain.read(commandModelKey(setup.commandModel())) }),
   traces,
   memoryLog: new MemoryLog({
     write: ({ speaker, text, conversation }) =>
@@ -223,7 +220,7 @@ const conversations = new Conversations({
     return (await finishApiKey({ setup, keychain }, typed)) ? null : w.setup.apiKeyNotKept;
   },
 });
-const fields = new Fields(conversations);
+const selections = new Selections(conversations);
 const works = new Works({ host: conversations, events: () => store.workEvents() });
 const dreamer = new Dreamer({
   memory,
@@ -271,7 +268,7 @@ const app = createApp({
   allowedOrigins: config.allowedOrigins,
   control,
   passes: meowControl,
-  fields,
+  selections,
   always,
   memory: { memory, dreamer },
   pluginServers: claudeCode

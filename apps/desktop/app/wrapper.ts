@@ -15,14 +15,13 @@ import type { ServerInside } from '@meow/server/mcp-inspect.ts';
 import type { SettingChanges, SettingKey, SettingValues } from '@meow/server/setting-ledger.ts';
 import type { PanelTiming } from '@meow/server/timings.ts';
 import type { SetSummary, SetView } from '@meow/server/transcription-eval.ts';
-import type { CommandRun } from '@meow/server/voice-commands.ts';
 import type { AppAnswer } from '@meow/shared/app-settings.ts';
 import { type EdgeCard, type Looking, LOOKING_AT_NOTHING, type Pointing } from '@meow/shared/edge-card.ts';
 import type { Effort } from '@meow/shared/effort.ts';
-import type { FieldAnswer } from '@meow/shared/field.ts';
 import type { SentImage } from '@meow/shared/images.ts';
 import type { InboxItem } from '@meow/shared/inbox.ts';
 import type { PermissionMode } from '@meow/shared/permission-mode.ts';
+import type { SelectionAnswer } from '@meow/shared/selection.ts';
 import { invoke } from '@tauri-apps/api/core';
 
 import type { Box } from './edge.ts';
@@ -609,7 +608,6 @@ export class SignInClient {
 }
 
 const ANSWER_TIMEOUT_MS = 10_000;
-const CHECK_TIMEOUT_MS = 10_000;
 
 export class WrapperClient {
   readonly #connection: Connection;
@@ -637,16 +635,6 @@ export class WrapperClient {
         : {}),
     };
     return this.#post('messages', body).then((response) => response.json() as Promise<SendResult>);
-  }
-
-  async voiceCommand(said: string): Promise<CommandRun | null> {
-    const response = await this.#post('voice-commands', { said }, [], CHECK_TIMEOUT_MS);
-    return ((await response.json()) as { run: CommandRun | null }).run;
-  }
-
-  async runCommand(commandId: string): Promise<boolean> {
-    const response = await this.#post(`dictation/commands/${encodeURIComponent(commandId)}/run`, {}, [404, 409, 502]);
-    return response.status === 204;
   }
 
   async answer(actionId: string, choice: string, values?: Record<string, string>): Promise<boolean> {
@@ -688,8 +676,8 @@ export class WrapperClient {
     return response.status === 204;
   }
 
-  async answerFieldCall(callId: string, answer: FieldAnswer): Promise<boolean> {
-    const response = await this.#post(`field-calls/${encodeURIComponent(callId)}`, answer, [404]);
+  async answerSelectionCall(callId: string, answer: SelectionAnswer): Promise<boolean> {
+    const response = await this.#post(`selection-calls/${encodeURIComponent(callId)}`, answer, [404]);
     return response.status === 204;
   }
 

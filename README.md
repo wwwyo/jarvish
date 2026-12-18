@@ -20,7 +20,6 @@ Point at a page in another app and say "what is this?". Meow reads the window yo
 - **Asks before it acts 🙋**: when a step needs your yes, a card shows at the right edge, and you answer by click or by voice.
 - **Reads your screen 🖥️**: it reads the windows and web pages you point at, under an allow, ask or deny policy, and tells you how to do things there yourself.
 - **Remembers you 🧠**: what you say goes to a memory of Markdown files in Git, and Meow recalls it in later conversations.
-- **Types what you say ⌨️**: your words go into another app's text field.
 
 ## QuickStart
 
@@ -43,7 +42,6 @@ To keep Accessibility allowed across builds, run `bun run signing:setup` once. T
 
 - **Claude**: Meow signs in as your own Claude Code does. If you pick an Anthropic API key instead, it is kept only in the macOS Keychain.
 - **Secrets**: keys you keep in Meow (Settings > Secrets, or when Meow asks on a card) live only in the macOS Keychain. An MCP server's settings or a frame's fetch names one as `${NAME}`.
-- **Judging model**: the model that judges whether words said to Meow run a voice command, and reads unclear spoken answers (Jev, by TypeSafe) takes its key in Settings > Judging model, kept in the macOS Keychain like the other secrets.
 - **Optional services**: Pi and OpenTelemetry take their keys from environment variables (the model provider's own variable, `OTEL_EXPORTER_OTLP_HEADERS`). Meow reads the OpenTelemetry ones from your login shell. It gets Pi's only when you open it from a shell that exports it, not from the Finder or at login.
 
 ## License

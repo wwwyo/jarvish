@@ -11,7 +11,6 @@ import { controlRule, type ControlSetup, DRIVER_TOOLS, registerControlTools } fr
 import type { CompactRequest, Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools, type RestartPlace } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
-import type { Fields } from './field.ts';
 import { registerFrameTools } from './frame-tools.ts';
 import type { Frames } from './frames.ts';
 import { type Inbox, registerInboxTools } from './inbox.ts';
@@ -60,7 +59,6 @@ export interface McpDeps {
   conversations: Conversations;
   frames: Frames;
   appCalls?: AppBridge;
-  fields?: Fields;
   vocabulary: VocabularyStore;
   extensions: ExtensionsStore;
   oauth: McpOAuth;
@@ -130,11 +128,10 @@ type Passed = (tool: string, input: Record<string, unknown>) => boolean;
 
 export interface RuleDeps {
   conversations: Pick<Conversations, 'conversationForMcpToken' | 'words' | 'snapshotNow'>;
-  fields?: Pick<Fields, 'for'>;
   control?: ControlSetup;
 }
 
-export function meowRules({ conversations, fields, control }: RuleDeps): RuleSource {
+export function meowRules({ conversations, control }: RuleDeps): RuleSource {
   return async (token, role, tool, input) => {
     const conversationId = conversations.conversationForMcpToken(token);
     if (!conversationId) return { type: 'refuse', message: 'This conversation has ended.' };
@@ -143,7 +140,6 @@ export function meowRules({ conversations, fields, control }: RuleDeps): RuleSou
       policy: control.policy,
       ownPids: control.ownPids,
       words: () => conversations.words(),
-      ...(fields ? { field: fields.for(conversationId) } : {}),
       look: { snapshot: () => conversations.snapshotNow(conversationId) },
     });
     return rule ?? { type: 'own' };
@@ -302,7 +298,7 @@ function registerConversationTools(
 
 function registerMacTools(
   server: McpServer,
-  { conversations, control, fields }: McpDeps,
+  { conversations, control }: McpDeps,
   conversationId: string,
   driverTools: DriverTools,
   passed: Passed,
@@ -311,7 +307,6 @@ function registerMacTools(
     registerControlTools(server, {
       ...control,
       driverTools,
-      ...(fields ? { field: fields.for(conversationId) } : {}),
       passed,
       notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
       words: () => conversations.words(),

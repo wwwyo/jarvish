@@ -1,10 +1,8 @@
 import { APP_ID, APP_NAME } from '@meow/shared/desktop.ts';
-import { FIELD_MAX_CHARACTERS, FIELD_SHOWN_CHARACTERS, type FieldReplaced } from '@meow/shared/field.ts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import type { NoticeKind } from '../events.ts';
-import { type FieldAccess, READ_FIRST } from '../field.ts';
 import type { Words } from '../words/index.ts';
 import { FORBIDDEN, NOT_PASSED, type Rule } from './control.ts';
 import type { Driver, DriverAnswer, DriverContent, DriverTools } from './cua.ts';
@@ -23,7 +21,6 @@ export interface ScreenLook {
 
 export interface ControlDeps extends ControlSetup {
   driverTools: DriverTools;
-  field?: FieldAccess;
   passed(tool: string, input: Record<string, unknown>): boolean;
   notice(kind: NoticeKind, message: string): Promise<void>;
   words(): Words;
@@ -34,7 +31,6 @@ export interface RuleContext {
   policy: Policy;
   ownPids: readonly number[];
   words(): Words;
-  field?: FieldAccess;
   look?: ScreenLook;
 }
 
@@ -73,12 +69,6 @@ const HIDDEN_ARGUMENTS = new Set([
   'additional_arguments',
   'launch_path',
 ]);
-
-const REPLACED: Record<Exclude<FieldReplaced, 'replaced'>, (app: string) => string> = {
-  changed: () => 'Nothing was written: the user changed the field since it was read. Read it again with field_read.',
-  gone: (app) => `Nothing was written: the field in ${app} no longer has the keyboard focus.`,
-  unsupported: (app) => `The field in ${app} did not take the new text.`,
-};
 
 interface DriverSpec {
   title: string;
@@ -124,31 +114,15 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     );
   }
 
-  if (deps.field) registerFieldTools(server, deps.field, deps.passed);
   if (deps.look) registerScreenLook(server, deps.look, deps.passed);
 }
-
-const FIELD_READ_TOOL = 'field_read';
-const FIELD_REPLACE_TOOL = 'field_replace';
 
 export async function controlRule(
   tool: string,
   input: Record<string, unknown>,
   context: RuleContext,
 ): Promise<Rule | null> {
-  const w = context.words();
-  const text = (key: string) => (typeof input[key] === 'string' ? input[key] : '');
-  switch (tool) {
-    case FIELD_READ_TOOL:
-      return { type: 'mac', kind: 'look', step: null };
-    case FIELD_REPLACE_TOOL: {
-      const last = context.field?.last();
-      if (!last) return refuse(READ_FIRST);
-      return { type: 'mac', kind: 'rewrite', step: w.step.rewriteField(last.app), detail: text('text') };
-    }
-    case SCREEN_LOOK_TOOL:
-      return lookRule(input, context);
-  }
+  if (tool === SCREEN_LOOK_TOOL) return lookRule(input, context);
   return tool in DRIVER_TOOLS ? driverRule(input, context) : null;
 }
 
@@ -257,55 +231,6 @@ function registerScreenLook(server: McpServer, look: ScreenLook, passed: Passed)
       const read = lookedAt(snapshot);
       if (read.around.length === 0 && !read.selected) return success(NOTHING_READ);
       return success(`${UNTRUSTED}${JSON.stringify(read)}${read.partial ? `\n${PARTIAL}` : ''}`);
-    },
-  );
-}
-
-function registerFieldTools(server: McpServer, field: FieldAccess, passed: Passed): void {
-  server.registerTool(
-    FIELD_READ_TOOL,
-    {
-      title: 'Read the text the user is writing in another app',
-      description: 'Reads the whole text of the field focused in another app, with the app.',
-      inputSchema: {},
-    },
-    async (args) => {
-      if (!passed(FIELD_READ_TOOL, args)) return failure(NOT_PASSED);
-      const read = await field.read();
-      if (!read.ok) return failure(read.message);
-      const { app, text } = read.field;
-      const cut = text.length > FIELD_SHOWN_CHARACTERS;
-      return success(
-        UNTRUSTED +
-          JSON.stringify({
-            app,
-            text: cut ? text.slice(0, FIELD_SHOWN_CHARACTERS) : text,
-            ...(cut ? { cut: true } : {}),
-          }),
-      );
-    },
-  );
-
-  server.registerTool(
-    FIELD_REPLACE_TOOL,
-    {
-      title: 'Rewrite the text the user is writing in another app',
-      description: 'Replaces the whole text of the field last read with field_read.',
-      inputSchema: {
-        text: z
-          .string()
-          .max(FIELD_MAX_CHARACTERS)
-          .regex(/^(?:[\n\t]|\P{Cc})*$/u)
-          .describe('The new whole text'),
-      },
-    },
-    async (args) => {
-      if (!field.last()) return failure(READ_FIRST);
-      if (!passed(FIELD_REPLACE_TOOL, args)) return failure(NOT_PASSED);
-      const written = await field.replace(args.text);
-      if (!written.ok) return failure(written.message);
-      if (written.replaced === 'replaced') return success(`Replaced the whole text of the field in ${written.app}.`);
-      return failure(REPLACED[written.replaced](written.app));
     },
   );
 }

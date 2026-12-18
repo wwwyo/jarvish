@@ -1,20 +1,7 @@
-import type { HeldKey } from '@meow/shared/dictation-key.ts';
 import type { Effort } from '@meow/shared/effort.ts';
 import type { WorkKind, WorkState } from '@meow/shared/work.ts';
 
 import type { FactKind, MemoryRefused } from '../wrapper.ts';
-
-const HELD_KEY_NAMES: Record<HeldKey, string> = {
-  AltRight: 'Right Option',
-  AltLeft: 'Left Option',
-  MetaRight: 'Right Command',
-  MetaLeft: 'Left Command',
-  ControlRight: 'Right Control',
-  ControlLeft: 'Left Control',
-  ShiftRight: 'Right Shift',
-  ShiftLeft: 'Left Shift',
-  Fn: 'Fn',
-};
 
 export const en = {
   panelTitle: 'Meow',
@@ -39,18 +26,6 @@ export const en = {
   notchVoiceUnsupported: 'No voice on this computer',
   mute: 'Mute the microphone',
   signalMuted: 'The microphone is muted',
-  dictationInto: (app: string) => `While you hold the key, your words are typed into ${app}`,
-  dictationSecure: (app: string) => `Nothing is typed: a password field in ${app} has the focus`,
-  dictationOn: 'Dictation',
-  dictationKey: 'Dictation key',
-  dictationKeyChange: 'Change',
-  dictationKeyRecording: 'Hold the keys, then let go. Esc cancels.',
-  dictationKeyNotModifier:
-    'Only Option, Command, Control, Shift and Fn can be the dictation key: any other key would go on typing while you hold it.',
-  dictationKeyTooMany: (max: number) => `The dictation key holds at most ${max} keys.`,
-  heldKey: (key: HeldKey) => HELD_KEY_NAMES[key],
-  dictationNote:
-    'While you hold the dictation key, your words are typed as you said them wherever the keyboard focus is, instead of going to Meow; when you do not hold it, they always go to Meow. The words are typed once your turn ends, not the moment you let go. Nothing is typed into a password field. Commands are said without the key: see the Commands section.',
   signalHeard: 'Heard you',
   signalReacted: 'Got it',
   unmute: 'Unmute the microphone',
@@ -436,38 +411,6 @@ export const en = {
   onboardingNameLead: 'Keep Meow, or give it a name of your own. You can change it later in settings.',
   onboardingCallingTitle: 'How do you call it?',
   onboardingCallingLead: 'Write it the way you say it, so the voice hears it right.',
-  commandsTitle: 'Commands',
-  commandsNote:
-    'Said to Meow without the dictation key, words that fit a command’s name or description do what it does at once, before Meow answers. Sending and text go to the app you last dictated into, only while it is still in front. This needs the key of the model in the Judging model section.',
-  commandsUnreadable: 'Couldn’t read the commands.',
-  judgeTitle: 'Judging model',
-  judgeLead:
-    'The model that judges what you say to Meow without the dictation key: whether it runs one of your commands. It also reads a spoken answer to a card that Meow could not tell. Without its key, nothing is judged and your words go to Meow as you said them.',
-  judgeModels: 'The model that judges voice commands',
-  judgeKeyKept: (name: string) => `API key kept in the Keychain (${name})`,
-  judgeKeyMissing: (name: string) => `No API key yet (${name})`,
-  judgeKeyPlaceholder: 'Paste the API key',
-  commandAdd: 'Add a command',
-  commandEdit: (name: string) => `Edit “${name}”`,
-  commandRemove: (name: string) => `Remove “${name}”`,
-  commandName: 'Name',
-  commandNameHint: 'Calendar',
-  commandDescription: 'When to use it',
-  commandDescriptionHint: 'When I want to see today’s plans',
-  commandDoes: 'What it does',
-  commandKindUrl: 'Page',
-  commandKindApp: 'App',
-  commandKindSnippet: 'Text',
-  commandUrlHint: 'https://calendar.google.com',
-  commandAppHint: 'Slack, or com.tinyspeck.slackmacgap',
-  commandSnippetHint: 'Thanks, talk soon.',
-  commandSendKey: 'Send with',
-  commandSends: (key: string) => `Sends with ${key}`,
-  commandOpensUrl: (url: string) => `Opens ${url}`,
-  commandOpensApp: (app: string) => `Opens ${app}`,
-  commandTypes: (text: string) => `Types “${text}”`,
-  commandSave: 'Save',
-  commandCancel: 'Cancel',
   debugTitle: 'Debug',
   debugMode: 'Debug mode',
   debugRepo: 'jarvish folder',

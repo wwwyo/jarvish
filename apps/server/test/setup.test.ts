@@ -133,31 +133,6 @@ describe('the setup routes', () => {
     expect(made().frameReads.items()).toEqual([]);
   });
 
-  it('keeps dictation on until the owner turns it off', async () => {
-    const { s, setup: made } = start();
-    expect(made().dictation()).toBe(true);
-    const off = await request(s, '/settings/dictation', { method: 'PUT', body: JSON.stringify({ value: false }) });
-    expect(await off.json()).toEqual({ value: false });
-    expect(made().dictation()).toBe(false);
-    expect(await (await request(s, '/settings')).json()).toMatchObject({ dictation: false });
-  });
-
-  it('judges voice commands with Jev until the owner picks another model', async () => {
-    const { s, setup: made } = start();
-    expect(await (await request(s, '/settings')).json()).toMatchObject({ command_model: 'jev' });
-    const picked = await request(s, '/settings/command_model', {
-      method: 'PUT',
-      body: JSON.stringify({ value: 'jev' }),
-    });
-    expect(await picked.json()).toEqual({ value: 'jev' });
-    const unknown = await request(s, '/settings/command_model', {
-      method: 'PUT',
-      body: JSON.stringify({ value: 'gpt' }),
-    });
-    expect(unknown.status).toBe(400);
-    expect(made().commandModel()).toBe('jev');
-  });
-
   it('takes no memory pick: Meow’s memory is its plugin, picked with the plugins', async () => {
     const { s } = start();
     const refused = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ memory: 'claude-code' }) });

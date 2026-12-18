@@ -114,7 +114,6 @@ describe("Meow's own MCP servers", () => {
         policy: {
           look: 'allow',
           panel: 'allow',
-          rewrite: 'allow',
         },
       },
       debug: (dir, store, conversations) => {
@@ -509,7 +508,6 @@ describe("Meow's own MCP servers", () => {
         policy: {
           look: 'ask',
           panel: 'allow',
-          rewrite: 'allow',
         },
       },
     });
@@ -556,7 +554,6 @@ describe("Meow's own MCP servers", () => {
         policy: {
           look: 'ask',
           panel: 'allow',
-          rewrite: 'allow',
         },
       },
     });

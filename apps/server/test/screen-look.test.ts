@@ -97,7 +97,6 @@ async function looking(screen: Screen, lookPolicy: Decision = 'allow') {
       policy: {
         look: lookPolicy,
         panel: 'allow',
-        rewrite: 'allow',
       },
     },
   });
@@ -131,10 +130,10 @@ async function looking(screen: Screen, lookPolicy: Decision = 'allow') {
   const selections: number[] = [];
   const selectedIn: object[] = [];
   s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
-    if (event.type !== 'field-call' || event.call.method !== 'selected') return;
+    if (event.type !== 'selection-call') return;
     selections.push(event.call.pid);
     selectedIn.push(event.call.bounds);
-    void s.app.request(`/conversations/c1/field-calls/${event.callId}`, {
+    void s.app.request(`/conversations/c1/selection-calls/${event.callId}`, {
       method: 'POST',
       headers: clientHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify({ selected: screen.selected ?? null }),

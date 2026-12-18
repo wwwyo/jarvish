@@ -1,7 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 
 import { MAX_FIELD_VALUE } from '@meow/shared/action.ts';
-import { commandModelKey, DEFAULT_COMMAND_MODEL } from '@meow/shared/command-model.ts';
 import { EDGE_CARD_KINDS } from '@meow/shared/edge-card.ts';
 import { EFFORTS } from '@meow/shared/effort.ts';
 import { IMAGE_TYPES, MAX_IMAGE_BASE64, MAX_IMAGES, MAX_THUMB_BASE64 } from '@meow/shared/images.ts';
@@ -16,8 +15,6 @@ import { appAnswerBody, AppBridge } from './app-calls.ts';
 import type { AssistantNames } from './assistant.ts';
 import { BUILD } from './build.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
-import { type CliResult, macOpenCommand, type OpenAction } from './control/open.ts';
-import { DEFAULT_POLICY } from './control/policy.ts';
 import { snapshotFor } from './control/snapshot.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
@@ -25,7 +22,6 @@ import { debugWorks, secretValues } from './debug-works.ts';
 import { debugRoutes, type DebugSettings, type RestartPlace } from './debug.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
-import { fieldAnswerBody, Fields } from './field.ts';
 import { FrameFetch, frameFetchBody } from './frame-fetch.ts';
 import type { Frames } from './frames.ts';
 import { type Inbox, inboxRoutes } from './inbox.ts';
@@ -36,6 +32,7 @@ import { isSignInNeeded, type McpOAuth, signInNotice } from './mcp-oauth.ts';
 import { handleMcp, type Passes } from './mcp.ts';
 import { memoryRoutes, type MemorySetup } from './memory/routes.ts';
 import { type SecretsKeychain, secretsKeychain } from './secrets.ts';
+import { selectionAnswerBody, Selections } from './selection.ts';
 import { ledger, type LedgerDeps, ledgerRoutes } from './setting-ledger.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
@@ -43,16 +40,13 @@ import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH, type Traces } from './telemetry.ts'
 import { panelTimingBody } from './timings.ts';
 import { claudeHistoryFile, EvalFolder, evalRoutes, type SentenceSources } from './transcription-eval.ts';
 import { dropWord, keepWord, renameWord, type VocabularyStore } from './vocabulary.ts';
-import { type CommandCheck, commandCheckBody, commandChecker, commandToRun } from './voice-commands.ts';
 import { wordsFor } from './words/index.ts';
 import type { Works } from './work.ts';
 
 export interface AppOptions {
   conversations: Conversations;
   frames: Frames;
-  fields?: Fields;
-  checkCommand?: CommandCheck;
-  openCommand?: (action: OpenAction) => Promise<CliResult>;
+  selections?: Selections;
   clientToken: string;
   port: number;
   allowedOrigins: readonly string[];
@@ -108,7 +102,7 @@ const answerBody = z.object({
 });
 const codeBody = z.object({ code: z.string().min(1).max(512) });
 const MAX_FRAME_BODY = 256_000;
-const MAX_FIELD_BODY = 2_000_000;
+const MAX_SELECTION_BODY = 64_000;
 const MAX_APP_ANSWER = MAX_IMAGE_BASE64 + 64_000;
 const MAX_TRACE_BODY = 4_000_000;
 
@@ -117,21 +111,7 @@ export function createApp(options: AppOptions): Hono {
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
   const origins = new Set(options.allowedOrigins);
   const appCalls = new AppBridge(conversations);
-  const fields = options.fields ?? new Fields(conversations);
-  const checkCommand =
-    options.checkCommand ??
-    commandChecker({
-      readKey: () =>
-        (options.secrets ?? secretsKeychain).read(
-          commandModelKey(options.setup?.setup.commandModel() ?? DEFAULT_COMMAND_MODEL),
-        ),
-    });
-  const openCommand = options.openCommand ?? macOpenCommand;
-  const commands = () => options.setup?.setup.commands(options.language.language()) ?? [];
-  const fieldsAllowed = () => {
-    const policy = options.control?.policy ?? DEFAULT_POLICY;
-    return policy.look === 'allow' && policy.rewrite === 'allow';
-  };
+  const selections = options.selections ?? new Selections(conversations);
   const frameFetch = new FrameFetch({
     frame: (conversationId, frameId) => frames.get(conversationId, frameId),
     ...(options.setup ? { reads: options.setup.setup.frameReads } : {}),
@@ -164,7 +144,6 @@ export function createApp(options: AppOptions): Hono {
       conversations,
       frames,
       appCalls,
-      fields,
       vocabulary: options.vocabulary,
       extensions: options.extensions,
       oauth,
@@ -461,7 +440,7 @@ export function createApp(options: AppOptions): Hono {
     const snapshot =
       pointer && control
         ? snapshotFor(
-            { driver: control.driver, ownPids: control.ownPids, selection: fields.selection(c.req.param('id')) },
+            { driver: control.driver, ownPids: control.ownPids, selection: selections.selection(c.req.param('id')) },
             pointer,
             control.policy.look,
           )
@@ -532,36 +511,11 @@ export function createApp(options: AppOptions): Hono {
     return taken ? c.body(null, 204) : c.text('no such call', 404);
   });
 
-  app.post('/conversations/:id/field-calls/:callId', async (c) => {
-    const parsed = fieldAnswerBody.safeParse(await boundedJson(c.req.raw, MAX_FIELD_BODY));
+  app.post('/conversations/:id/selection-calls/:callId', async (c) => {
+    const parsed = selectionAnswerBody.safeParse(await boundedJson(c.req.raw, MAX_SELECTION_BODY));
     if (!parsed.success) return c.text('bad answer', 400);
-    const taken = fields.answer(c.req.param('id'), c.req.param('callId'), parsed.data);
+    const taken = selections.answer(c.req.param('id'), c.req.param('callId'), parsed.data);
     return taken ? c.body(null, 204) : c.text('no such call', 404);
-  });
-
-  app.post('/conversations/:id/voice-commands', async (c) => {
-    const parsed = commandCheckBody.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.text('bad turn', 400);
-    const listed = commands();
-    const checked = await checkCommand({
-      said: parsed.data.said,
-      language: options.language.language(),
-      commands: listed,
-    });
-    return c.json({ run: commandToRun(checked, listed) });
-  });
-
-  app.post('/conversations/:id/dictation/commands/:commandId/run', async (c) => {
-    if (!fieldsAllowed()) return c.text('fields are not allowed', 403);
-    const command = commands().find((each) => each.id === c.req.param('commandId'));
-    if (!command) return c.text('no such command', 404);
-    const { action } = command;
-    if (!command.on || (action.kind !== 'url' && action.kind !== 'app')) return c.text('not a command to open', 409);
-    const opened = await openCommand(action);
-    if (opened.ok) return c.body(null, 204);
-    const reason = action.kind === 'url' ? opened.message.replaceAll(action.url, '<url>') : opened.message;
-    console.error(`[meow] dictation command ${command.id} (${action.kind}) did not open: ${opened.code} ${reason}`);
-    return c.text(opened.message, 502);
   });
 
   app.get('/conversations/:id/frames/:frameId', (c) => {

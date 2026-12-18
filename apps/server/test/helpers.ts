@@ -16,23 +16,21 @@ import { DEFAULT_POLICY } from '../control/policy.ts';
 import type { ControlSetup } from '../control/tools.ts';
 import { Conversations } from '../conversations.ts';
 import type { MeowEvent } from '../events.ts';
-import { Fields } from '../field.ts';
 import type { FinishForm } from '../forms.ts';
 import { Frames } from '../frames.ts';
 import type { Harness, HarnessContext, HarnessSession } from '../harness.ts';
 import { Inbox } from '../inbox.ts';
-import type { AnswerReader } from '../jev.ts';
 import { LegacyHeaderSecrets } from '../legacy-header-secrets.ts';
 import { McpOAuth, OAuthKeychain } from '../mcp-oauth.ts';
 import { meowRules } from '../mcp.ts';
 import type { MemorySetup } from '../memory/routes.ts';
 import type { OwnerServers } from '../owner-servers.ts';
 import { SecretsKeychain } from '../secrets.ts';
+import { Selections } from '../selection.ts';
 import type { SetupRouteOptions } from '../setup.ts';
 import { Store } from '../store.ts';
 import { Traces } from '../telemetry.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
-import type { CommandCheck } from '../voice-commands.ts';
 import { wordsFor } from '../words/index.ts';
 import { Works } from '../work.ts';
 
@@ -133,7 +131,7 @@ export interface Setup {
   app: ReturnType<typeof createApp>;
   conversations: Conversations;
   frames: Frames;
-  fields: Fields;
+  selections: Selections;
   store: Store;
   dir: string;
   works: Works | null;
@@ -150,7 +148,6 @@ export function setup(
   harness: Harness,
   options: {
     actionTimeoutMs?: number;
-    readAnswer?: AnswerReader;
     control?: ControlSetup;
     language?: Language | null;
     signIn?: AppOptions['signIn'];
@@ -162,8 +159,6 @@ export function setup(
     debug?: (dir: string, store: Store, conversations: Conversations) => AppOptions['debug'];
     legacyHeaderSecrets?: LegacyHeaderSecrets;
     secrets?: SecretsKeychain;
-    checkCommand?: CommandCheck;
-    openCommand?: AppOptions['openCommand'];
     now?: () => number;
     traces?: Traces | null;
     works?: boolean;
@@ -186,21 +181,19 @@ export function setup(
     harness,
     mcpUrl: `http://${HOST}/mcp`,
     actionTimeoutMs: options.actionTimeoutMs ?? 5_000,
-    readAnswer: options.readAnswer,
     now: options.now,
     traces: options.traces,
     finishForm: options.finishForm,
     ...(inbox ? { inbox } : {}),
   });
   const always = options.always?.(dir, store);
-  const fields = new Fields(conversations);
+  const selections = new Selections(conversations);
   const works = options.works ? worksFor(conversations, store) : null;
   const meowControl = new Control({
     policy: options.control?.policy ?? DEFAULT_POLICY,
     permissions: new ToolPermissions({ extensions: store }),
     rules: meowRules({
       conversations,
-      fields,
       ...(options.control ? { control: options.control } : {}),
     }),
   });
@@ -208,9 +201,7 @@ export function setup(
     passes: meowControl,
     conversations,
     frames,
-    fields,
-    ...(options.checkCommand ? { checkCommand: options.checkCommand } : {}),
-    ...(options.openCommand ? { openCommand: options.openCommand } : {}),
+    selections,
     ...(works ? { works } : {}),
     traces: options.traces ?? null,
     always,
@@ -237,7 +228,7 @@ export function setup(
     app,
     conversations,
     frames,
-    fields,
+    selections,
     store,
     dir,
     works,

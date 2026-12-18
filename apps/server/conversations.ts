@@ -13,7 +13,6 @@ import type { ActionClosedBy, ContextDetail, LiveEvent, MeowEvent, PastAction, S
 import { type AfterForm, type FinishForm, readStandingForms, STANDING_FORMS, type StandingForm } from './forms.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import { type Inbox, inboxCardNote, inboxNote, type Turn } from './inbox.ts';
-import type { AnswerReader } from './jev.ts';
 import { PlainReplies } from './plain-text.ts';
 import { shortWords } from './short-words.ts';
 import type { Store } from './store.ts';
@@ -35,7 +34,6 @@ export interface ConversationsOptions {
   harness: Harness;
   mcpUrl: string;
   actionTimeoutMs?: number;
-  readAnswer?: AnswerReader;
   traces?: Traces | null;
   memoryLog?: { observe(conversationId: string, event: MeowEvent): void };
   now?: () => number;
@@ -106,7 +104,6 @@ export class Conversations {
   readonly #harness: Harness;
   readonly #mcpUrl: string;
   readonly #actionTimeoutMs: number;
-  readonly #readAnswer: AnswerReader | undefined;
   readonly #live = new Map<string, Promise<Live>>();
   readonly #lives = new Map<string, Live>();
   readonly #byMcpToken = new Map<string, string>();
@@ -133,7 +130,6 @@ export class Conversations {
     this.#harness = options.harness;
     this.#mcpUrl = options.mcpUrl;
     this.#actionTimeoutMs = options.actionTimeoutMs ?? 120_000;
-    this.#readAnswer = options.readAnswer;
     this.#timings = new TurnTimings({ traces: options.traces ?? null, harness: options.harness.name });
     this.#memoryLog = options.memoryLog;
     this.#now = options.now ?? Date.now;
@@ -178,7 +174,7 @@ export class Conversations {
         const open =
           images.length === 0 && from.prompt === undefined ? this.#answering(conversationId, live, looking.card) : null;
         if (open) {
-          const answer = await this.#answerWithWords(conversationId, live, open[0], open[1], text);
+          const answer = this.#answerWithWords(conversationId, live, open[0], open[1], text);
           if (answer) {
             taken = true;
             return answer;
@@ -919,15 +915,14 @@ export class Conversations {
     return open.toSorted(([, a], [, b]) => a.order - b.order);
   }
 
-  async #answerWithWords(
+  #answerWithWords(
     conversationId: string,
     live: Live,
     actionId: string,
     action: Answering,
     words: string,
-  ): Promise<SendResult | null> {
+  ): SendResult | null {
     let choice = pickOption(action.request, words, this.#names.calls());
-    if (choice === null && this.#readAnswer) choice = await this.#readAnswer(action.request, words);
     if (choice !== null && !action.request.options.some((option) => option.id === choice)) choice = null;
     if (choice !== null && !pickedByWords(action.request, choice)) choice = null;
     if (choice === null) return null;

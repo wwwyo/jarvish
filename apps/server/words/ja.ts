@@ -1,11 +1,3 @@
-import {
-  MAX_COMMAND_DESCRIPTION,
-  MAX_COMMAND_NAME,
-  MAX_COMMAND_SNIPPET,
-  MAX_COMMANDS,
-  NO_COMMAND,
-} from '@meow/shared/commands.ts';
-
 import type { Words } from './en.ts';
 
 export const ja: Words = {
@@ -27,7 +19,6 @@ export const ja: Words = {
     answerServer: (server) => `${server} の求めに答えます`,
     callTool: (parts) => `${parts.join(' の ')} を使います`,
     readMac: 'Mac の画面を読みます',
-    rewriteField: (app) => `${app} で書いている文を書き換えます`,
     lookAt: (app, title, image) => {
       const window = title ? `${app} の「${title}」` : `${app} の窓`;
       return image ? `${window}を画像で見ます` : `${window}を読みます`;
@@ -39,7 +30,6 @@ export const ja: Words = {
     rewriteSoul: 'SOUL.md を書き換えます',
     alwaysLoad: 'Meow が常に読むものを変えます',
     carryPlugins: 'Meow に持ち込む Claude Code のプラグインを変えます',
-    changeCommands: 'ディクテーションのコマンドを変えます',
     moveMemory: (dir) => `メモリの置き場所を ${dir} にします`,
     startAtLogin: (on) =>
       on ? 'ログインしたときに Meow を開くようにします' : 'ログインしたときに Meow を開かないようにします',
@@ -295,25 +285,6 @@ export const ja: Words = {
     badList: (max) => `ファイルか、MCP サーバーの名前と resource の URI で、${max} 個まで並べてください。`,
     soulTooLong: (max) => `SOUL.md は ${max} 文字までです。`,
     soulNotKept: 'SOUL.md を書き込めませんでした。',
-  },
-  commands: {
-    send: { name: '送信', description: '入力欄の文を送る。送信ボタンを押すのと同じ' },
-    off: (line) => `${line}（オフ）`,
-    entry: (name, target) => `${name}: ${target}`,
-    problems: {
-      'too-many': `コマンドは ${MAX_COMMANDS} 個までです。`,
-      'missing-send': '組み込みの「送信」は消せません。送信する操作はこれだけです。',
-      'duplicate-id': '同じ id のコマンドが二つあります。',
-      'duplicate-name': '同じ名前のコマンドが二つあります。',
-      'bad-id': 'id は英数字と - と _ で、64 文字までです。',
-      'reserved-id': `id に「${NO_COMMAND}」は使えません。どのコマンドでもないことを表す値です。`,
-      'bad-name': `名前は 1 行で、1〜${MAX_COMMAND_NAME} 文字です。`,
-      'bad-description': `説明は ${MAX_COMMAND_DESCRIPTION} 文字までです。`,
-      'bad-url': 'URL は http:// か https:// で始めてください。',
-      'bad-app': 'アプリは「アプリケーション」での名前か bundle id を 1 行で書いてください。',
-      'bad-snippet': `入力する文は 1 行で、${MAX_COMMAND_SNIPPET} 文字までです。`,
-      'bad-list': 'コマンドごとに、名前・説明・オンかオフ・する操作が要ります。',
-    },
   },
   memoryWork: {
     importing: (origin) => `${origin} をメモリに取り込む`,

@@ -532,39 +532,6 @@ describe('a conversation', () => {
     ).toBe(400);
   });
 
-  it('lets Jev read words the word lists cannot, and leaves the question open when Jev is unsure', async () => {
-    const harness = new FakeHarness();
-    const answers: (string | null)[] = [];
-    harness.onSend = (context, _turnId, text) => {
-      if (text !== 'go') return;
-      void (async () => {
-        answers.push(await context.action(CITIES));
-        answers.push(await context.action(CITIES));
-      })();
-    };
-    const heard: string[] = [];
-    const readAnswer = async (_request: ActionRequest, words: string) => {
-      heard.push(words);
-      return words === '関西の方で' ? 'osaka' : null;
-    };
-    current = setup(harness, { readAnswer });
-    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
-    const first = await askOf(current);
-
-    const sure = await post(current, '/conversations/c1/messages', { text: '関西の方で', key: 'k2' });
-    expect(await sure.json()).toEqual({ answered: first, choice: 'osaka' });
-    const second = (await waitFor(
-      () => eventsOf(current?.store as Setup['store'], 'c1').filter((e) => e.type === 'action')[1],
-    )) as { actionId: string };
-    const unsure = await post(current, '/conversations/c1/messages', { text: 'うーん', key: 'k3' });
-    expect(await unsure.json()).toMatchObject({ added: true });
-    expect(heard).toEqual(['関西の方で', 'うーん']);
-    expect(answers).toEqual(['osaka']);
-    const closed = eventsOf(current.store, 'c1').filter((e) => e.type === 'action-closed');
-    expect(closed.map((e) => (e as { actionId: string }).actionId)).toEqual([first]);
-    expect(second.actionId).not.toBe(first);
-  });
-
   it('counts an unanswered question as no answer', async () => {
     const harness = new FakeHarness();
     const answers: (string | null)[] = [];

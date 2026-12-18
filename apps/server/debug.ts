@@ -329,7 +329,7 @@ export function tail(text: string, max = MAX_OUTPUT): string {
 const LOG_ABOUT = {
   wrapper: "The wrapper log: what Meow's wrapper printed since the app last started it.",
   voice:
-    "The voice log: what the app's hearing decided about the user's talk (when they started and stopped, Smart Turn's probability for each pause against the threshold, the silence so far, how each turn ended) and, each time it changes, what the focused element in another app was and whether dictation types into it; times in UTC; no audio or words.",
+    "The voice log: what the app's hearing decided about the user's talk (when they started and stopped, Smart Turn's probability for each pause against the threshold, the silence so far, how each turn ended); times in UTC; no audio or words.",
   windows:
     'The windows log: how long each window beside the notch took from being asked for to being made, shown and sized, in milliseconds.',
   restart: "The restart log: the last debug_restart's build and restart.",

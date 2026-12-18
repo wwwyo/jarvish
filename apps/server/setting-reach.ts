@@ -13,8 +13,6 @@ const LOOKING = 'what the user looks at, not a setting';
 const SIGN_IN = 'signing Claude Code in, which the user does in the browser; sign_in_set changes the method';
 const MAC = "a macOS prompt that only the user answers on the Mac's own sheet";
 const INBOX = 'the user marking what waits for them, not a setting';
-const DICTATION =
-  'typing what the user says while holding the dictation key, or the send key of a command, not a setting';
 const WINDOW = 'where a window of the app sits and whether it has focus, not a setting';
 const LINE = "the app's line to the wrapper, not a setting";
 const LISTENING = 'listening to the user, which follows the language and vocabulary settings, not a setting';
@@ -66,13 +64,8 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /conversations/:id/model': { setting: 'model' },
   'POST /conversations/:id/effort': { setting: 'effort' },
   'POST /conversations/:id/app-calls/:callId': { notSetting: 'the panel answering settings_read or setting_set' },
-  'POST /conversations/:id/field-calls/:callId': { notSetting: 'the panel answering field_read or field_replace' },
-  'POST /conversations/:id/voice-commands': {
-    notSetting: 'checking whether a turn said to Meow asks for one of the dictation commands, not a setting',
-  },
-  'POST /conversations/:id/dictation/commands/:commandId/run': {
-    notSetting:
-      'opening the page or app of a dictation command the user said; the list of commands (commands) is their always-allow for it',
+  'POST /conversations/:id/selection-calls/:callId': {
+    notSetting: 'the panel answering what text is selected for screen_look',
   },
   'POST /conversations/:id/frames/:frameId/fetch': { notSetting: FRAME },
 };
@@ -96,7 +89,6 @@ export const NATIVE: Record<string, Reach> = {
   release_panel: { notSetting: WINDOW },
   start_at_login: { setting: 'start_at_login' },
   set_start_at_login: { setting: 'start_at_login' },
-  dictation_key_set: { setting: 'dictation_key' },
   voice_settings: { setting: 'transcription_model' },
   voice_pick: { setting: 'transcription_model' },
   voice_download: { notSetting: MODEL_FILE },
@@ -116,12 +108,7 @@ export const NATIVE: Record<string, Reach> = {
   hide_edge: { notSetting: WINDOW },
   focus_edge: { notSetting: WINDOW },
   release_edge: { notSetting: WINDOW },
-  dictation_destination: { notSetting: DICTATION },
-  dictation_type: { notSetting: DICTATION },
-  dictation_press_key: { notSetting: DICTATION },
-  dictation_field_read: { tools: ['field_read'] },
-  dictation_field_selected: { tools: ['screen_look'] },
-  dictation_field_replace: { tools: ['field_replace'] },
+  selected_text: { tools: ['screen_look'] },
 };
 
 export const STORED: Record<StorageKey, Reach> = {
@@ -130,9 +117,6 @@ export const STORED: Record<StorageKey, Reach> = {
   'jarvis.setting-changed': { notSetting: 'telling the other windows that a setting changed' },
   'jarvis.settings-section': { notSetting: 'the section the settings window opens on' },
   'jarvis.restart-asked': { notSetting: 'when the user last asked for a restart, to show how it ended' },
-  'jarvis-dictation': {
-    notSetting: 'the dictation choice from before it moved to the wrapper, carried there once and removed',
-  },
   'jarvis-inbox-pinned': { notSetting: 'the inbox held open by its pin, pressed on the inbox itself' },
   'jarvis-muted': { tools: ['microphone_mute'] },
 };

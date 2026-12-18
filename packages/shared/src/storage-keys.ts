@@ -4,7 +4,6 @@ export const STORAGE_KEYS = [
   'jarvis.setting-changed',
   'jarvis.settings-section',
   'jarvis.restart-asked',
-  'jarvis-dictation',
   'jarvis-inbox-pinned',
   'jarvis-muted',
 ] as const;

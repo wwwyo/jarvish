@@ -11,8 +11,8 @@ describe('the policy for the Mac', () => {
     const dir = mkdtempSync(join(tmpdir(), 'meow-policy-'));
     const path = join(dir, 'control-policy.json');
     expect(readPolicy(path).look).toBe('allow');
-    writeFileSync(path, '{"look":"ask","rewrite":"deny"}');
-    expect(readPolicy(path)).toMatchObject({ look: 'ask', rewrite: 'deny' });
+    writeFileSync(path, '{"look":"ask","panel":"deny"}');
+    expect(readPolicy(path)).toMatchObject({ look: 'ask', panel: 'deny' });
     writeFileSync(path, '{"look":"sometimes"}');
     expect(() => readPolicy(path)).toThrow();
     writeFileSync(path, '{"everything":"allow"}');
@@ -22,7 +22,7 @@ describe('the policy for the Mac', () => {
   it('passes over the kinds of step Meow no longer takes', () => {
     const dir = mkdtempSync(join(tmpdir(), 'meow-policy-'));
     const path = join(dir, 'control-policy.json');
-    writeFileSync(path, '{"look":"ask","operate":"allow","quit":"deny"}');
-    expect(readPolicy(path)).toEqual({ look: 'ask', panel: 'allow', rewrite: 'allow' });
+    writeFileSync(path, '{"look":"ask","operate":"allow","quit":"deny","rewrite":"ask"}');
+    expect(readPolicy(path)).toEqual({ look: 'ask', panel: 'allow' });
   });
 });

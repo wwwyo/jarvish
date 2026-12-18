@@ -495,7 +495,6 @@ describe('debug mode in the wrapper', () => {
         policy: {
           look: 'ask',
           panel: 'allow',
-          rewrite: 'allow',
         },
       },
     });

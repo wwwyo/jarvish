@@ -1,12 +1,3 @@
-import {
-  type CommandProblem,
-  MAX_COMMAND_DESCRIPTION,
-  MAX_COMMAND_NAME,
-  MAX_COMMAND_SNIPPET,
-  MAX_COMMANDS,
-  NO_COMMAND,
-} from '@meow/shared/commands.ts';
-
 import type { Refusal } from '../mcp-oauth.ts';
 
 export const en = {
@@ -29,7 +20,6 @@ export const en = {
     callTool: (parts: readonly string[]) =>
       parts.length > 1 ? `Use ${parts.slice(1).join(' ')} of ${parts[0]}` : `Use ${parts[0] ?? ''}`,
     readMac: "Read the Mac's screen",
-    rewriteField: (app: string) => `Rewrite the text you are writing in ${app}`,
     lookAt: (app: string, title: string | null, image: boolean): string => {
       const window = title ? `"${title}" in ${app}` : `the ${app} window`;
       return image ? `See a picture of ${window}` : `Read ${window}`;
@@ -51,7 +41,6 @@ export const en = {
     rewriteSoul: 'Rewrite SOUL.md',
     alwaysLoad: 'Change what Meow always reads',
     carryPlugins: 'Change which of your Claude Code plugins Meow carries',
-    changeCommands: 'Change the dictation commands',
     moveMemory: (dir: string) => `Keep the memory in ${dir}`,
     startAtLogin: (on: boolean): string => (on ? 'Open Meow when you log in' : 'Stop opening Meow when you log in'),
     debug: (on: boolean | undefined, repo: string | undefined) =>
@@ -306,25 +295,6 @@ export const en = {
     badList: (max: number) => `List files, or an MCP server's name and a resource URI, up to ${max}.`,
     soulTooLong: (max: number) => `SOUL.md can be up to ${max} characters.`,
     soulNotKept: "SOUL.md couldn't be written.",
-  },
-  commands: {
-    send: { name: 'Send', description: 'Send what is in the field, like pressing its send button' },
-    off: (line: string) => `${line} (off)`,
-    entry: (name: string, target: string) => `${name}: ${target}`,
-    problems: {
-      'too-many': `Up to ${MAX_COMMANDS} commands.`,
-      'missing-send': 'The built-in Send command stays in the list, and it is the only one that sends.',
-      'duplicate-id': 'Two commands have the same id.',
-      'duplicate-name': 'Two commands have the same name.',
-      'bad-id': 'An id is letters, digits, - and _, up to 64.',
-      'reserved-id': `An id cannot be "${NO_COMMAND}", which stands for no command.`,
-      'bad-name': `A name is one line, 1 to ${MAX_COMMAND_NAME} characters.`,
-      'bad-description': `A description is up to ${MAX_COMMAND_DESCRIPTION} characters.`,
-      'bad-url': 'A web address starts with http:// or https://.',
-      'bad-app': "Write the app's name as in Applications, or its bundle id, on one line.",
-      'bad-snippet': `Text to type is one line, up to ${MAX_COMMAND_SNIPPET} characters.`,
-      'bad-list': 'Each command has a name, a description, on or off, and what it does.',
-    } as Record<CommandProblem, string>,
   },
   memoryWork: {
     importing: (origin: string) => `Bring ${origin} into memory`,
