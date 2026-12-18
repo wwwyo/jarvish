@@ -4,17 +4,16 @@ import type { Role } from './control/control.ts';
 import { debugInstructions } from './debug.ts';
 import { MEMORY_EDIT_TOOL, MEMORY_READ_TOOL, MEMORY_SEARCH_TOOL } from './memory/tools.ts';
 
-const CONVERSATION = `This conversation with the user, their microphone and their inbox.
-- When the user's own words need no answer, react with conversation_react instead of words. An "ok" that answers your question or lets you go on gets the work, not a reaction.
+const CONVERSATION = `This conversation with the user and their microphone.
 - Clear the conversation (conversation_clear), compact it (conversation_compact) or mute the microphone (microphone_mute) only when the user asks.
-- You run no commands. When a task needs one (gh, git, building an app), say so instead of trying.
-- What waits for the user is in their inbox (inbox_list); a task they put off goes there with inbox_add. An item closes only when the user reacts to it, never because you told it.`;
+- You run no commands. When a task needs one (gh, git, building an app), say so instead of trying.`;
 
 const SCREEN = `Frames shown under your reply. How to use them: the skill meow-screen.
 - Show rather than tell: options, amounts, lists, steps and pictures (how parts fit, a flow, a map, a comparison) go in ${FRAME_ADD_TOOL}, asked for or not. Your text says the point in a sentence.`;
 
-const MAC = `The user's Mac and web pages, through Cua Driver. How to use them: the skill meow-mac.
-- When the user says "this" about another app, read it with screen_look before answering (its image only when the text does not explain it).`;
+const MAC = `What the user sees on their Mac: other apps' windows, read through Cua Driver. You only read them; you never act in other apps, so tell the user how to do it themselves.
+- When the user says "this" about another app, read it with screen_look before answering (its image only when the text does not explain it).
+- To read another window, find its pid and window_id with list_windows and read it with get_window_state.`;
 
 const MEMORY = `The user's long-term memory. How to use it: the skill meow-memory.
 - Before answering about the user, the people and projects around them or what was said before, search their long-term memory (${MEMORY_SEARCH_TOOL}). MEMORY.md and your last conversations are already in your context.

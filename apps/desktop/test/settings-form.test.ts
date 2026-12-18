@@ -30,7 +30,6 @@ describe('the settings window’s words', () => {
     const key = serverPageKey(linear);
     expect(serverPageKey({ ...linear, allowed: ['add'] })).toBe(key);
     expect(serverPageKey({ ...linear, headers: { Authorization: 'Bearer ${KEY}' } })).not.toBe(key);
-    expect(serverPageKey({ ...linear, secretHeaders: ['Authorization'] })).not.toBe(key);
     expect(serverPageKey({ ...linear, signedInAt: 1 })).not.toBe(key);
   });
 });
@@ -149,13 +148,12 @@ describe('the server the owner types in', () => {
 });
 
 describe('the form a server is changed with', () => {
-  it('is filled with the server, leaving out header values kept from before secrets', () => {
+  it('is filled with the server', () => {
     const form = formOf({
       name: 'notion',
       type: 'http',
       url: 'https://mcp.notion.com/mcp',
       headers: { 'X-Workspace': placeholder('WORKSPACE') },
-      secretHeaders: ['Authorization'],
     });
     expect(form.headers).toEqual([{ name: 'X-Workspace', value: placeholder('WORKSPACE') }]);
     expect(form.values).toEqual({});

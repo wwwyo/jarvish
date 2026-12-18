@@ -3,34 +3,28 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { serve } from '@hono/node-server';
-import { commandModelKey } from '@meow/shared/command-model.ts';
 import { APP_ID } from '@meow/shared/desktop.ts';
 
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { AssistantNames } from './assistant.ts';
-import { BUILD } from './build.ts';
 import { BUNDLED } from './bundled.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
 import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
 import { Control } from './control/control.ts';
 import { CuaDriver, cuaEnv, cuaProgram } from './control/cua.ts';
-import { macOpen, macQuit } from './control/open.ts';
+import { macOpen } from './control/open.ts';
 import { readPolicy } from './control/policy.ts';
 import { type ControlSetup, grantedOf } from './control/tools.ts';
 import { Conversations } from './conversations.ts';
 import { debugReadable, DebugSettings, ownCheckout, RestartWatch } from './debug.ts';
 import { finishExtensionForm } from './extensions.ts';
-import { Fields } from './field.ts';
 import { Frames } from './frames.ts';
 import type { Harness } from './harness.ts';
-import { Inbox } from './inbox.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
-import { jevReader } from './jev.ts';
 import { Keychain } from './keychain.ts';
 import { macLanguage } from './language.ts';
-import { legacyHeaderSecrets } from './legacy-header-secrets.ts';
 import { type MakeTransport, transportFor } from './mcp-client.ts';
 import { inspectServer } from './mcp-inspect.ts';
 import { McpOAuth } from './mcp-oauth.ts';
@@ -40,12 +34,12 @@ import { Dreamer, keptMemoryDir } from './memory/dreamer.ts';
 import { Memory } from './memory/memory.ts';
 import { type OwnerServer, OwnerServers } from './owner-servers.ts';
 import { claudePluginsDir, pluginMcpServers, Plugins, pluginServers } from './plugins.ts';
-import { moveKeptHeaders, secretsKeychain } from './secrets.ts';
+import { secretsKeychain } from './secrets.ts';
+import { Selections } from './selection.ts';
 import { finishApiKey } from './setup-tools.ts';
 import { askFolders, Setup } from './setup.ts';
 import { placeShippedSkills } from './shipped-skills.ts';
 import { Store } from './store.ts';
-import { traceConfig, Traces } from './telemetry.ts';
 import { pluginServerEntry, ToolPermissions } from './tool-permissions.ts';
 import { claudeHistoryFile } from './transcription-eval.ts';
 import { wordsFor } from './words/index.ts';
@@ -62,7 +56,6 @@ const base = `http://127.0.0.1:${config.port}`;
 
 const store = new Store(join(config.dataDir, 'jarvis.sqlite'), { defaultLanguage: await macLanguage() });
 placeShippedSkills(store);
-await moveKeptHeaders(store, legacyHeaderSecrets, secretsKeychain);
 const memory = openMemory();
 
 function openMemory(): Memory {
@@ -102,8 +95,6 @@ rmSync(join(config.dataDir, 'control'), { recursive: true, force: true });
 const driver = new CuaDriver(cuaProgram(), cuaEnv(join(config.dataDir, 'cua-driver'), APP_ID));
 const control: ControlSetup = {
   driver,
-  openUrl: macOpen,
-  quitApp: macQuit,
   ownPids: appPids(),
   policy,
 };
@@ -130,7 +121,7 @@ const owners = new OwnerServers({
 const meowControl = new Control({
   policy,
   permissions,
-  rules: (token, role, tool, input) => meowRules({ conversations, fields, control })(token, role, tool, input),
+  rules: (token, role, tool, input) => meowRules({ conversations, control })(token, role, tool, input),
 });
 const claudeCode =
   config.harness === 'claude-code'
@@ -196,36 +187,24 @@ async function startPi(): Promise<Harness> {
     openUrl: async (url) => (await macOpen(url)).ok,
   });
 }
-const inbox = new Inbox({ store, changed: () => conversations.broadcastAll({ type: 'inbox' }) });
-const traceTo = traceConfig(process.env, BUILD ?? undefined);
-const traces = traceTo ? new Traces(traceTo) : null;
-if (traces) console.error(`[meow] sending each turn's trace to ${traces.origin}`);
 const conversations = new Conversations({
   store,
   harness,
   mcpUrl: `${base}/mcp`,
   actionTimeoutMs: config.actionTimeoutMs,
-  readAnswer: jevReader({ readKey: () => secretsKeychain.read(commandModelKey(setup.commandModel())) }),
-  traces,
   memoryLog: new MemoryLog({
     write: ({ speaker, text, conversation }) =>
       memory.log({ kind: 'message', speaker, text, client: 'meow', conversation }),
     cleared: (conversation) => memory.log({ kind: 'cleared', conversation }),
   }),
-  inbox,
   finishForm: async (after, typed, w) => {
     if (after.kind !== 'api-key') {
-      return finishExtensionForm(
-        { store, secrets: secretsKeychain, legacy: legacyHeaderSecrets, oauth },
-        after,
-        typed,
-        w,
-      );
+      return finishExtensionForm({ store, secrets: secretsKeychain, oauth }, after, typed, w);
     }
     return (await finishApiKey({ setup, keychain }, typed)) ? null : w.setup.apiKeyNotKept;
   },
 });
-const fields = new Fields(conversations);
+const selections = new Selections(conversations);
 const works = new Works({ host: conversations, events: () => store.workEvents() });
 const dreamer = new Dreamer({
   memory,
@@ -253,8 +232,6 @@ const app = createApp({
   conversations,
   frames: new Frames(store),
   works,
-  inbox,
-  traces,
   clientToken,
   port: config.port,
   vocabulary: store,
@@ -273,7 +250,7 @@ const app = createApp({
   allowedOrigins: config.allowedOrigins,
   control,
   passes: meowControl,
-  fields,
+  selections,
   always,
   memory: { memory, dreamer },
   pluginServers: claudeCode

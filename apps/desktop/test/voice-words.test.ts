@@ -75,22 +75,13 @@ describe('what speech is told to listen for', () => {
       return Response.json({ assistant: { name: 'Nova', calling: 'Nova' }, language: 'en' });
     });
     expect(asked.sort()).toEqual(['/settings', '/vocabulary']);
-    expect(heard).toEqual({ hint: 'Nova', dictation: true, dictationKey: ['AltRight'] });
-  });
-
-  it('follows the dictation switch kept in the settings', async () => {
-    const heard = await readHeard(async (route) =>
-      Response.json(route === '/vocabulary' ? { words: [] } : { dictation: false }),
-    );
-    expect(heard?.dictation).toBe(false);
+    expect(heard).toEqual({ hint: 'Nova' });
   });
 
   it('keeps the vocabulary when the settings cannot be read, and nothing when the vocabulary cannot', async () => {
     const vocabulary = { words: [{ word: '風土記', readings: ['ふどき'] }] };
     expect(await readHeard(async (route) => (route === '/vocabulary' ? Response.json(vocabulary) : null))).toEqual({
       hint: '風土記=ふどき',
-      dictation: true,
-      dictationKey: ['AltRight'],
     });
     expect(await readHeard(async () => null)).toBeNull();
   });

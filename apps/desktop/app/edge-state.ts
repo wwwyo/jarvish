@@ -3,16 +3,16 @@ import type { EdgeCard } from '@meow/shared/edge-card.ts';
 import { afterAnswered, pickCard } from './action-stack.ts';
 import { browserStorage, store, stored } from './storage.ts';
 
-export type InboxClose = 'asked' | 'elsewhere' | 'answered' | 'emptied';
+export type EdgeClose = 'asked' | 'elsewhere' | 'answered' | 'emptied';
 
-const HELD_BY_PIN: Record<InboxClose, boolean> = {
+const HELD_BY_PIN: Record<EdgeClose, boolean> = {
   asked: false,
   elsewhere: true,
   answered: true,
   emptied: false,
 };
 
-export function closes(why: InboxClose, pinned: boolean): boolean {
+export function closes(why: EdgeClose, pinned: boolean): boolean {
   return !(pinned && HELD_BY_PIN[why]);
 }
 
@@ -37,7 +37,7 @@ export interface EdgeState {
 export type EdgeEvent =
   | { type: 'open' }
   | { type: 'asked'; id: string }
-  | { type: 'close'; why: InboxClose }
+  | { type: 'close'; why: EdgeClose }
   | { type: 'pick'; card: EdgeCard }
   | { type: 'unpick' }
   | { type: 'answered'; waiting: readonly string[] }

@@ -1,6 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import { z } from 'zod';
 
 import type { Always } from './always.ts';
 import type { AppBridge } from './app-calls.ts';
@@ -11,12 +10,9 @@ import { controlRule, type ControlSetup, DRIVER_TOOLS, registerControlTools } fr
 import type { CompactRequest, Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools, type RestartPlace } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
-import type { Fields } from './field.ts';
 import { registerFrameTools } from './frame-tools.ts';
 import type { Frames } from './frames.ts';
-import { type Inbox, registerInboxTools } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
-import type { LegacyHeaderSecrets } from './legacy-header-secrets.ts';
 import type { McpOAuth } from './mcp-oauth.ts';
 import type { MemorySetup } from './memory/routes.ts';
 import { registerMemoryTools } from './memory/tools.ts';
@@ -45,27 +41,14 @@ const COMPACT_ANSWERS: Record<CompactRequest, string> = {
 
 export const MUTE_TOOL = 'microphone_mute';
 
-export const REACT_TOOL = 'conversation_react';
-
-export const REACTED = 'Reacted. Words written after this are not shown.';
-
-export const DEFAULT_REACTION = '👍';
-
-export function isEmoji(text: string): boolean {
-  const graphemes = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)];
-  return graphemes.length === 1 && /\p{Extended_Pictographic}/u.test(text);
-}
-
 export interface McpDeps {
   conversations: Conversations;
   frames: Frames;
   appCalls?: AppBridge;
-  fields?: Fields;
   vocabulary: VocabularyStore;
   extensions: ExtensionsStore;
   oauth: McpOAuth;
   skillsFolder?: string;
-  legacyHeaderSecrets?: LegacyHeaderSecrets;
   secrets?: SecretsKeychain | undefined;
   control?: ControlSetup;
   passes?: Passes;
@@ -77,7 +60,6 @@ export interface McpDeps {
   setup?: SetupRouteOptions;
   works?: Works;
   memory?: MemorySetup;
-  inbox?: Inbox;
 }
 
 export type Passes = Pick<Control, 'passed'>;
@@ -130,11 +112,10 @@ type Passed = (tool: string, input: Record<string, unknown>) => boolean;
 
 export interface RuleDeps {
   conversations: Pick<Conversations, 'conversationForMcpToken' | 'words' | 'snapshotNow'>;
-  fields?: Pick<Fields, 'for'>;
   control?: ControlSetup;
 }
 
-export function meowRules({ conversations, fields, control }: RuleDeps): RuleSource {
+export function meowRules({ conversations, control }: RuleDeps): RuleSource {
   return async (token, role, tool, input) => {
     const conversationId = conversations.conversationForMcpToken(token);
     if (!conversationId) return { type: 'refuse', message: 'This conversation has ended.' };
@@ -143,7 +124,6 @@ export function meowRules({ conversations, fields, control }: RuleDeps): RuleSou
       policy: control.policy,
       ownPids: control.ownPids,
       words: () => conversations.words(),
-      ...(fields ? { field: fields.for(conversationId) } : {}),
       look: { snapshot: () => conversations.snapshotNow(conversationId) },
     });
     return rule ?? { type: 'own' };
@@ -198,11 +178,7 @@ function buildServer(
   return server;
 }
 
-function registerConversationTools(
-  server: McpServer,
-  { conversations, works, inbox }: McpDeps,
-  conversationId: string,
-): void {
+function registerConversationTools(server: McpServer, { conversations, works }: McpDeps, conversationId: string): void {
   server.registerTool(
     CLEAR_TOOL,
     {
@@ -262,47 +238,12 @@ function registerConversationTools(
     },
   );
 
-  server.registerTool(
-    REACT_TOOL,
-    {
-      title: "React to the user's words without replying",
-      description: "Answers the user's last words with one emoji instead of words.",
-      inputSchema: { emoji: z.string().optional() },
-    },
-    async ({ emoji }) => {
-      const reaction = emoji?.trim() || DEFAULT_REACTION;
-      if (!isEmoji(reaction)) {
-        return {
-          content: [{ type: 'text' as const, text: 'Give one emoji, such as 👍.' }],
-          isError: true,
-        };
-      }
-      const reacted = await conversations.react(conversationId, reaction);
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: reacted ? REACTED : 'There are no words of the user to react to now.',
-          },
-        ],
-        ...(reacted ? {} : { isError: true }),
-      };
-    },
-  );
-
   if (works) registerWorkTools(server, { works, conversationId });
-  if (inbox) {
-    registerInboxTools(server, {
-      inbox,
-      turn: () => conversations.turnNow(conversationId),
-      userTurn: () => conversations.userTurn(conversationId),
-    });
-  }
 }
 
 function registerMacTools(
   server: McpServer,
-  { conversations, control, fields }: McpDeps,
+  { conversations, control }: McpDeps,
   conversationId: string,
   driverTools: DriverTools,
   passed: Passed,
@@ -311,7 +252,6 @@ function registerMacTools(
     registerControlTools(server, {
       ...control,
       driverTools,
-      ...(fields ? { field: fields.for(conversationId) } : {}),
       passed,
       notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
       words: () => conversations.words(),
@@ -329,7 +269,6 @@ function registerSettingsTools(
     extensions,
     oauth,
     skillsFolder,
-    legacyHeaderSecrets,
     secrets,
     debug,
     language,
@@ -371,7 +310,6 @@ function registerSettingsTools(
     actionForm: (request, after) => conversations.actionFormFromTool(conversationId, request, after),
     words: () => conversations.words(),
     skillsFolder,
-    ...(legacyHeaderSecrets ? { legacy: legacyHeaderSecrets } : {}),
     ...(secrets ? { secrets } : {}),
     ...(pluginServers ? { pluginServers } : {}),
     oauth,

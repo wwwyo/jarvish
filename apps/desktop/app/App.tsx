@@ -5,7 +5,7 @@ import { type SentImage, thumbUrl } from '@meow/shared/images.ts';
 import { listen } from '@tauri-apps/api/event';
 import { Button } from '@ui-sdk/react/button';
 import { createInputController, Textarea } from '@ui-sdk/react/textarea';
-import { AlertCircle, ImagePlus, Lock, Mic, MicOff, RotateCw, TextCursorInput, X } from 'lucide-react';
+import { AlertCircle, ImagePlus, Mic, MicOff, RotateCw, X } from 'lucide-react';
 import {
   type CSSProperties,
   type DragEvent,
@@ -22,9 +22,7 @@ import {
 
 import { CardStack, type StackItem } from './CardStack.tsx';
 import { type Item, latestReply, orbState, outsideNotices, recentExchanges } from './conversation.ts';
-import type { Destination } from './dictation.ts';
-import { frameFetcher } from './frame-bridge.ts';
-import { type Messages, settingChanged, useLanguage, useMessages } from './i18n/index.ts';
+import { type Messages, settingChanged, storedLanguage, useLanguage, useMessages } from './i18n/index.ts';
 import { type Attached, carriesFiles, imageFiles, readImages, roomFor, withAttached } from './images.ts';
 import { answerText, LINE_HOLD_MS, type NotchLine, notchLine } from './notch-line.ts';
 import { glassPane, opensOnClick, signalOf, type SignalState } from './notch.ts';
@@ -32,7 +30,8 @@ import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Onboarding } from './Onboarding.tsx';
 import { ReplyCard, type ReplyFrames, ReplyParts } from './ReplyCard.tsx';
-import { settingsChanged } from './settings.ts';
+import { answerSelectionCall } from './selection.ts';
+import { answerAppSetting, NATIVE_SIDE, settingsChanged } from './settings.ts';
 import { SignIn } from './SignIn.tsx';
 import { ContextMeter } from './StatusBar.tsx';
 import { SwipeAway } from './SwipeAway.tsx';
@@ -79,10 +78,20 @@ export function App() {
   const voiceLive = useRef<((event: LiveEvent) => void) | null>(null);
   const { client, connection, state } = useConversation({
     onEvent: (event) => voiceEvent.current?.(event),
-    onLive: (event) => {
+    onLive: (event, it) => {
       if (event.type === 'open-settings') void showSettings().catch(() => undefined);
       else if (event.type === 'setting' && connection) void settingChanged(connection);
       else if (event.type === 'extensions') settingsChanged();
+      else if (event.type === 'app-call') {
+        const change = event.call.method === 'set' ? event.call.setting : undefined;
+        void answerAppSetting(NATIVE_SIDE, storedLanguage(), change).then((answer) =>
+          it.answerAppCall(event.callId, answer).catch(() => false),
+        );
+      } else if (event.type === 'selection-call') {
+        void answerSelectionCall(event.call).then((answer) =>
+          it.answerSelectionCall(event.callId, answer).catch(() => false),
+        );
+      }
       voiceLive.current?.(event);
     },
   });
@@ -212,7 +221,6 @@ export function App() {
       client
         ? {
             load: (frameId) => client.frame(frameId),
-            fetch: frameFetcher(client),
             say: (text) =>
               void client.send(text, crypto.randomUUID(), { looking: LOOKING_AT_NOTHING }).catch(() => undefined),
           }
@@ -303,7 +311,7 @@ export function App() {
   }, []);
   const talking = voice.talking || hearing !== null;
   const shown = useLinger(open, CLOSE_MS);
-  const line = useHeld(notchLine({ hearing, orb, items: exchange, reacted: voice.reacted }), LINE_HOLD_MS);
+  const line = useHeld(notchLine({ hearing, orb, items: exchange }), LINE_HOLD_MS);
   /* oxlint-disable jarvish/no-comments */
   // scrollIntoView would also scroll the panel's page while the window is still smaller than the card that just
   // grew, which cut off the card's top left until the next scroll.
@@ -517,7 +525,6 @@ export function App() {
     muted: voice.muted,
     hearing: talking,
     heard: voice.heard,
-    reacted: voice.reacted,
   });
 
   const cutout = top.notch > 0;
@@ -565,12 +572,7 @@ export function App() {
                 closeCard();
               }}
             >
-              <NotchSignal
-                state={signal}
-                level={voice.level}
-                label={signalLabel(t, signal, voice)}
-                into={voice.into.kind}
-              />
+              <NotchSignal state={signal} level={voice.level} label={signalWords(t, signal, voice)} />
               {!cutout && !shown && line ? <LineOfTalk line={line} /> : null}
             </button>
             {cutout ? <span className="notch-cutout" aria-hidden /> : null}
@@ -701,18 +703,6 @@ export function App() {
   );
 }
 
-function signalLabel(t: Messages, signal: SignalState, voice: Voice): string {
-  const said = signalWords(t, signal, voice);
-  const into = intoLabel(t, voice.into);
-  return into ? `${said}. ${into}` : said;
-}
-
-function intoLabel(t: Messages, into: Destination): string | null {
-  if (into.kind === 'field') return t.dictationInto(into.app);
-  if (into.kind === 'secure') return t.dictationSecure(into.app);
-  return null;
-}
-
 function signalWords(t: Messages, signal: SignalState, voice: Voice): string {
   const note = voice.note ? ` ${t[voice.note] as string}` : '';
   switch (signal) {
@@ -736,8 +726,6 @@ function signalWords(t: Messages, signal: SignalState, voice: Voice): string {
       return t.hearingLabel;
     case 'heard':
       return t.signalHeard;
-    case 'reacted':
-      return t.signalReacted;
     case 'thinking':
       return t.orbThinking;
     case 'working':
@@ -761,19 +749,14 @@ function markEdges(box: HTMLElement) {
 function useHeld(line: NotchLine | null, ms: number): NotchLine | null {
   const [held, setHeld] = useState<NotchLine | null>(line);
   const text = line?.text;
-  const reaction = line?.reaction;
   useEffect(() => {
     if (text !== undefined) {
-      setHeld((was) =>
-        was?.text === text && was.reaction === reaction
-          ? was
-          : { text, active: false, ...(reaction ? { reaction } : {}) },
-      );
+      setHeld((was) => (was?.text === text ? was : { text, active: false }));
       return;
     }
     const timer = setTimeout(() => setHeld(null), ms);
     return () => clearTimeout(timer);
-  }, [text, reaction, ms]);
+  }, [text, ms]);
   return line ?? held;
 }
 
@@ -787,20 +770,7 @@ export function LineOfTalk({ line }: { line: NotchLine }) {
   }, [line.text, line.active]);
   return (
     <span ref={box} className="notch-line" data-active={line.active ? '' : undefined} aria-hidden>
-      <span className="notch-line-words">
-        {line.text}
-        {line.reaction ? <span className="notch-line-reaction">{line.reaction}</span> : null}
-      </span>
-    </span>
-  );
-}
-
-function IntoMark({ t, into }: { t: Messages; into: Destination }) {
-  const label = intoLabel(t, into);
-  if (!label) return null;
-  return (
-    <span className="notch-into" data-into={into.kind} role="img" aria-label={label} title={label}>
-      {into.kind === 'secure' ? <Lock size={15} aria-hidden /> : <TextCursorInput size={16} aria-hidden />}
+      <span className="notch-line-words">{line.text}</span>
     </span>
   );
 }
@@ -808,7 +778,6 @@ function IntoMark({ t, into }: { t: Messages; into: Destination }) {
 function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t: Messages; children?: ReactNode }) {
   return (
     <div className="notch-controls">
-      <IntoMark t={t} into={voice.into} />
       <button
         type="button"
         className="notch-control"
@@ -840,14 +809,7 @@ export function ExchangeItem({
   const t = useMessages();
   switch (item.kind) {
     case 'user': {
-      const words = item.reaction ? (
-        <p className="said said-owner" data-reacted="">
-          {item.text}
-          <span className="said-reaction">{item.reaction}</span>
-        </p>
-      ) : item.text === '' ? null : (
-        <p className="said said-owner">{item.text}</p>
-      );
+      const words = item.text === '' ? null : <p className="said said-owner">{item.text}</p>;
       if (!item.images?.length) return words;
       return (
         <>

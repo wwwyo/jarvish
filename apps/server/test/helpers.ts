@@ -16,23 +16,18 @@ import { DEFAULT_POLICY } from '../control/policy.ts';
 import type { ControlSetup } from '../control/tools.ts';
 import { Conversations } from '../conversations.ts';
 import type { MeowEvent } from '../events.ts';
-import { Fields } from '../field.ts';
 import type { FinishForm } from '../forms.ts';
 import { Frames } from '../frames.ts';
 import type { Harness, HarnessContext, HarnessSession } from '../harness.ts';
-import { Inbox } from '../inbox.ts';
-import type { AnswerReader } from '../jev.ts';
-import { LegacyHeaderSecrets } from '../legacy-header-secrets.ts';
 import { McpOAuth, OAuthKeychain } from '../mcp-oauth.ts';
 import { meowRules } from '../mcp.ts';
 import type { MemorySetup } from '../memory/routes.ts';
 import type { OwnerServers } from '../owner-servers.ts';
 import { SecretsKeychain } from '../secrets.ts';
+import { Selections } from '../selection.ts';
 import type { SetupRouteOptions } from '../setup.ts';
 import { Store } from '../store.ts';
-import { Traces } from '../telemetry.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
-import type { CommandCheck } from '../voice-commands.ts';
 import { wordsFor } from '../words/index.ts';
 import { Works } from '../work.ts';
 
@@ -133,11 +128,10 @@ export interface Setup {
   app: ReturnType<typeof createApp>;
   conversations: Conversations;
   frames: Frames;
-  fields: Fields;
+  selections: Selections;
   store: Store;
   dir: string;
   works: Works | null;
-  inbox: Inbox | null;
   meowControl: Control;
   cleanup(): Promise<void>;
 }
@@ -150,7 +144,6 @@ export function setup(
   harness: Harness,
   options: {
     actionTimeoutMs?: number;
-    readAnswer?: AnswerReader;
     control?: ControlSetup;
     language?: Language | null;
     signIn?: AppOptions['signIn'];
@@ -160,15 +153,10 @@ export function setup(
     inspect?: AppOptions['inspect'];
     pluginServers?: (dir: string, store: Store) => AppOptions['pluginServers'];
     debug?: (dir: string, store: Store, conversations: Conversations) => AppOptions['debug'];
-    legacyHeaderSecrets?: LegacyHeaderSecrets;
     secrets?: SecretsKeychain;
-    checkCommand?: CommandCheck;
-    openCommand?: AppOptions['openCommand'];
     now?: () => number;
-    traces?: Traces | null;
     works?: boolean;
     finishForm?: FinishForm;
-    inbox?: boolean;
     oauth?: (store: Store) => McpOAuth;
     owners?: OwnerServers;
   } = {},
@@ -177,30 +165,23 @@ export function setup(
   const store = new Store(join(dir, 'jarvis.sqlite'));
   const language = options.language === undefined ? 'ja' : options.language;
   if (language) store.setLanguage(language);
-  const inbox = options.inbox
-    ? new Inbox({ store, changed: () => conversations.broadcastAll({ type: 'inbox' }) })
-    : null;
   const frames = new Frames(store);
   const conversations: Conversations = new Conversations({
     store,
     harness,
     mcpUrl: `http://${HOST}/mcp`,
     actionTimeoutMs: options.actionTimeoutMs ?? 5_000,
-    readAnswer: options.readAnswer,
     now: options.now,
-    traces: options.traces,
     finishForm: options.finishForm,
-    ...(inbox ? { inbox } : {}),
   });
   const always = options.always?.(dir, store);
-  const fields = new Fields(conversations);
+  const selections = new Selections(conversations);
   const works = options.works ? worksFor(conversations, store) : null;
   const meowControl = new Control({
     policy: options.control?.policy ?? DEFAULT_POLICY,
     permissions: new ToolPermissions({ extensions: store }),
     rules: meowRules({
       conversations,
-      fields,
       ...(options.control ? { control: options.control } : {}),
     }),
   });
@@ -208,11 +189,8 @@ export function setup(
     passes: meowControl,
     conversations,
     frames,
-    fields,
-    ...(options.checkCommand ? { checkCommand: options.checkCommand } : {}),
-    ...(options.openCommand ? { openCommand: options.openCommand } : {}),
+    selections,
     ...(works ? { works } : {}),
-    traces: options.traces ?? null,
     always,
     clientToken: CLIENT_TOKEN,
     port: PORT,
@@ -229,19 +207,16 @@ export function setup(
     ...(options.setup ? { setup: options.setup(dir, store) } : {}),
     ...(options.memory ? { memory: options.memory(dir, store) } : {}),
     ...(options.debug ? { debug: options.debug(dir, store, conversations) } : {}),
-    ...(options.legacyHeaderSecrets ? { legacyHeaderSecrets: options.legacyHeaderSecrets } : {}),
-    ...(inbox ? { inbox } : {}),
     secrets: options.secrets ?? new SecretsKeychain({ available: false }),
   });
   return {
     app,
     conversations,
     frames,
-    fields,
+    selections,
     store,
     dir,
     works,
-    inbox,
     meowControl,
     cleanup: async () => {
       works?.close();
@@ -301,92 +276,9 @@ export function fakeKeychain(options: { failSave?: boolean } = {}) {
   return { kept, commands, run, read };
 }
 
-export function fakeLegacyHeaderSecrets(options: { failSave?: boolean } = {}) {
-  const { kept, commands, run, read } = fakeKeychain(options);
-  return { legacy: new LegacyHeaderSecrets({ available: true, run, read }), kept, commands };
-}
-
 export function fakeSecrets(options: { failSave?: boolean } = {}) {
   const { kept, commands, run, read } = fakeKeychain(options);
   return { secrets: new SecretsKeychain({ available: true, run, read }), kept, commands };
-}
-
-export interface CollectedSpan {
-  name: string;
-  traceId: string;
-  spanId: string;
-  parentSpanId?: string;
-  start: number;
-  end: number;
-  attributes: Record<string, unknown>;
-  events: { name: string; at: number }[];
-}
-
-interface OtlpValue {
-  stringValue?: string;
-  intValue?: string;
-  doubleValue?: number;
-  boolValue?: boolean;
-  arrayValue?: { values: OtlpValue[] };
-}
-
-function plain(value: OtlpValue): unknown {
-  if (value.arrayValue) return value.arrayValue.values.map(plain);
-  if (value.intValue !== undefined) return Number(value.intValue);
-  return value.stringValue ?? value.doubleValue ?? value.boolValue;
-}
-
-function attributesOf(list: { key: string; value: OtlpValue }[]): Record<string, unknown> {
-  return Object.fromEntries(list.map(({ key, value }) => [key, plain(value)]));
-}
-
-interface OtlpSpan {
-  name: string;
-  traceId: string;
-  spanId: string;
-  parentSpanId?: string;
-  startTimeUnixNano: string;
-  endTimeUnixNano: string;
-  attributes: { key: string; value: OtlpValue }[];
-  events: { name: string; timeUnixNano: string }[];
-}
-
-function millis(nanos: string): number {
-  return Number(BigInt(nanos) / 1_000_000n);
-}
-
-export function collector() {
-  const sent: { url: string; headers: Record<string, string>; body: string }[] = [];
-  const traces = new Traces(
-    {
-      url: 'http://collector.test/v1/traces',
-      headers: { Authorization: 'Basic x' },
-      resource: { 'service.name': 'jarvish' },
-    },
-    {
-      post: async (url, init) => {
-        sent.push({ url, headers: init.headers, body: init.body });
-        return { ok: true, status: 200 };
-      },
-    },
-  );
-  const spans = (): CollectedSpan[] =>
-    sent.flatMap(({ body }) => {
-      const request = JSON.parse(body) as { resourceSpans: { scopeSpans: { spans: OtlpSpan[] }[] }[] };
-      return request.resourceSpans
-        .flatMap((r) => r.scopeSpans.flatMap((scope) => scope.spans))
-        .map((span) => ({
-          name: span.name,
-          traceId: span.traceId,
-          spanId: span.spanId,
-          ...(span.parentSpanId ? { parentSpanId: span.parentSpanId } : {}),
-          start: millis(span.startTimeUnixNano),
-          end: millis(span.endTimeUnixNano),
-          attributes: attributesOf(span.attributes),
-          events: span.events.map((event) => ({ name: event.name, at: millis(event.timeUnixNano) })),
-        }));
-    });
-  return { traces, sent, spans };
 }
 
 export interface ToolAnswer {

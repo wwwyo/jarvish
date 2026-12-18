@@ -38,7 +38,6 @@ pub(crate) fn watch_pointer(app: AppHandle) {
                 .run_on_main_thread(move || {
                     look(&handle);
                     crate::carrying::look(&handle);
-                    crate::holding::look(&handle);
                 })
                 .is_err()
             {

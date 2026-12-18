@@ -86,10 +86,10 @@ describe('the actions answered before', () => {
 });
 
 describe('the card beside the list', () => {
-  const here = { action: ['a1', 'a2'], inbox: ['i-0000000a'], past: ['p1'] };
+  const here = { action: ['a1', 'a2'], past: ['p1'] };
 
   it('shows the row picked while it is still listed, and only that kind of row', () => {
-    expect(besideCard({ kind: 'inbox', id: 'i-0000000a' }, here)).toEqual({ kind: 'inbox', id: 'i-0000000a' });
+    expect(besideCard({ kind: 'past', id: 'p1' }, here)).toEqual({ kind: 'past', id: 'p1' });
     expect(besideCard({ kind: 'action', id: 'a3' }, here)).toBeNull();
     expect(besideCard({ kind: 'past', id: 'a1' }, here)).toBeNull();
     expect(besideCard(null, here)).toBeNull();
@@ -106,7 +106,7 @@ describe('the card beside the list', () => {
     expect(afterAnswered({ kind: 'action', id: 'a3' }, ['a2', 'a1'])).toEqual({ kind: 'action', id: 'a2' });
     expect(afterAnswered({ kind: 'action', id: 'a3' }, [])).toBeNull();
     expect(afterAnswered({ kind: 'action', id: 'a1' }, ['a2', 'a1'])).toEqual({ kind: 'action', id: 'a1' });
-    expect(afterAnswered({ kind: 'inbox', id: 'i-0000000a' }, [])).toEqual({ kind: 'inbox', id: 'i-0000000a' });
+    expect(afterAnswered({ kind: 'past', id: 'p1' }, [])).toEqual({ kind: 'past', id: 'p1' });
     expect(afterAnswered(null, ['a2'])).toBeNull();
   });
 });

@@ -53,7 +53,6 @@ function made(options: Partial<McpOAuthOptions> & { fake?: FakeAuthorization; en
     fetch: fake.fetch,
     ended: (end) => ended.push(end),
     readSecret: async () => null,
-    readKept: async () => null,
     ...options,
   });
   opened.push(oauth);

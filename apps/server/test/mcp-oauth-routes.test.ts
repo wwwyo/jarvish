@@ -46,7 +46,6 @@ async function started(
         },
         words: () => ja,
         readSecret,
-        readKept: async () => null,
       });
       return oauth;
     },

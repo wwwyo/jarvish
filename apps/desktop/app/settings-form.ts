@@ -10,13 +10,7 @@ export function whereOf(server: AddedServer): string {
 }
 
 export function serverPageKey(server: AddedServer): string {
-  return JSON.stringify([
-    server.name,
-    whereOf(server),
-    server.headers ?? {},
-    server.secretHeaders ?? [],
-    server.signedInAt ?? null,
-  ]);
+  return JSON.stringify([server.name, whereOf(server), server.headers ?? {}, server.signedInAt ?? null]);
 }
 
 export function askingOf(server: AddedServer | PluginServerView, t: Messages): string {

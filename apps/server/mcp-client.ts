@@ -4,12 +4,9 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { FetchLike, Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 
 import { type McpServerEntry, passesToServer, placeholdersOf } from './extensions.ts';
-import { legacyHeaderSecrets } from './legacy-header-secrets.ts';
 import { secretsKeychain } from './secrets.ts';
 
 export type MakeTransport = (entry: McpServerEntry, env: NodeJS.ProcessEnv) => Transport | Promise<Transport>;
-
-export type ReadKept = (server: string) => Promise<Record<string, string> | null>;
 
 export type ReadSecret = (name: string) => Promise<string | null>;
 
@@ -33,23 +30,13 @@ export function fillPlaceholders(text: string, env: NodeJS.ProcessEnv): string {
   );
 }
 
-export async function headersFor(
-  entry: McpServerEntry,
-  env: NodeJS.ProcessEnv,
-  readKept: ReadKept = (server) => legacyHeaderSecrets.read(server),
-): Promise<Record<string, string>> {
-  const headers = Object.fromEntries(
+export function headersFor(entry: McpServerEntry, env: NodeJS.ProcessEnv): Record<string, string> {
+  return Object.fromEntries(
     Object.entries(entry.headers ?? {}).map(([key, value]) => [key, fillPlaceholders(value, env)]),
   );
-  const named = entry.secretHeaders ?? [];
-  if (named.length === 0) return headers;
-  const kept = (await readKept(entry.name)) ?? {};
-  for (const name of named) if (kept[name] !== undefined) headers[name] = kept[name];
-  return headers;
 }
 
 export interface TransportOptions {
-  readKept?: ReadKept;
   readSecret?: ReadSecret;
   fetch?: FetchLike;
 }
@@ -57,7 +44,7 @@ export interface TransportOptions {
 export async function transportFor(
   entry: McpServerEntry,
   given: NodeJS.ProcessEnv,
-  { readKept, readSecret, fetch }: TransportOptions = {},
+  { readSecret, fetch }: TransportOptions = {},
 ): Promise<Transport> {
   const env = await withSecrets(entry, given, readSecret);
   const fill = (text: string) => fillPlaceholders(text, env);
@@ -74,7 +61,7 @@ export async function transportFor(
       stderr: 'ignore',
     });
   }
-  const headers = await headersFor(entry, env, readKept);
+  const headers = headersFor(entry, env);
   const url = new URL(fill(entry.url ?? ''));
   const through = fetch ? { fetch } : {};
   return entry.type === 'sse'

@@ -24,7 +24,7 @@ export interface Readiness {
 
 export type Heard =
   | { type: 'ready' | 'started' | 'stopped' | 'backchannel' }
-  | { type: 'turn'; text: string; complete: boolean; waited: number; transcribed: number }
+  | { type: 'turn'; text: string; complete: boolean }
   | { type: 'words'; text: string }
   | { type: 'missed' | 'failed'; message: string };
 

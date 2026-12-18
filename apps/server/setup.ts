@@ -1,20 +1,13 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { type CommandModel, DEFAULT_COMMAND_MODEL, isCommandModel } from '@meow/shared/command-model.ts';
-import { checkCommands, type Command, defaultCommands } from '@meow/shared/commands.ts';
-import { dictationKeyFrom, type HeldKey } from '@meow/shared/dictation-key.ts';
-import type { Language } from '@meow/shared/language.ts';
 import { PERMISSION_MODES, type PermissionMode } from '@meow/shared/permission-mode.ts';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
 import type { ClaudeAuth, ClaudeSetup } from './claude-code/harness.ts';
-import { FRAME_READ, type FrameRead, MAX_FRAME_READS } from './frame-fetch.ts';
-import { KeptList } from './kept-list.ts';
 import type { Keychain } from './keychain.ts';
 import type { Plugins } from './plugins.ts';
-import { wordsFor } from './words/index.ts';
 
 export interface SettingStore {
   setting(key: string): string | null;
@@ -24,17 +17,11 @@ export interface SettingStore {
 const AUTH = 'claude-auth';
 const ONBOARDED = 'onboarded';
 const PERMISSION_MODE = 'claude-permission-mode';
-const DICTATION = 'dictation';
-const COMMANDS = 'dictation-commands';
-const COMMAND_MODEL = 'dictation-command-model';
-const DICTATION_KEY_SETTING = 'dictation-key';
-const FRAME_READS = 'frame-reads';
 
 export class Setup implements ClaudeSetup {
   readonly #store: SettingStore;
   readonly #permissionMode: PermissionMode;
   readonly #keyKept?: () => Promise<'kept' | 'absent' | 'unknown'>;
-  readonly frameReads: KeptList<FrameRead>;
   #authChanges = 0;
 
   constructor(
@@ -47,7 +34,6 @@ export class Setup implements ClaudeSetup {
     this.#store = store;
     this.#permissionMode = options.permissionMode ?? 'auto';
     this.#keyKept = options.keyKept;
-    this.frameReads = new KeptList(store, FRAME_READS, FRAME_READ, MAX_FRAME_READS, 'drop-oldest');
   }
 
   async check(): Promise<void> {
@@ -75,56 +61,12 @@ export class Setup implements ClaudeSetup {
     this.#store.setSetting(PERMISSION_MODE, mode);
   }
 
-  dictation(): boolean {
-    return this.#store.setting(DICTATION) !== 'off';
-  }
-
-  setDictation(on: boolean): void {
-    this.#store.setSetting(DICTATION, on ? 'on' : 'off');
-  }
-
-  dictationKey(): HeldKey[] {
-    const kept = this.#store.setting(DICTATION_KEY_SETTING);
-    return dictationKeyFrom(kept === null ? null : parsedJson(kept));
-  }
-
-  setDictationKey(keys: HeldKey[]): void {
-    this.#store.setSetting(DICTATION_KEY_SETTING, JSON.stringify(keys));
-  }
-
-  commands(language: Language): Command[] {
-    const kept = this.#store.setting(COMMANDS);
-    const checked = kept === null ? null : checkCommands(parsedJson(kept));
-    return checked?.ok ? checked.commands : defaultCommands(wordsFor(language).commands.send);
-  }
-
-  setCommands(commands: Command[]): void {
-    this.#store.setSetting(COMMANDS, JSON.stringify(commands));
-  }
-
-  commandModel(): CommandModel {
-    const kept = this.#store.setting(COMMAND_MODEL);
-    return isCommandModel(kept) ? kept : DEFAULT_COMMAND_MODEL;
-  }
-
-  setCommandModel(model: CommandModel): void {
-    this.#store.setSetting(COMMAND_MODEL, model);
-  }
-
   onboarded(): boolean {
     return this.#store.setting(ONBOARDED) === 'yes';
   }
 
   setOnboarded(done: boolean): void {
     this.#store.setSetting(ONBOARDED, done ? 'yes' : 'no');
-  }
-}
-
-function parsedJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
   }
 }
 
@@ -185,7 +127,6 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     harness: options.harness,
     auth: setup.auth(),
     permissionMode: setup.permissionMode(),
-    frameReads: setup.frameReads.items(),
     apiKey: { available: keychain.available, stored: await keychain.stored() },
   });
 
@@ -213,13 +154,6 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     const removed = await keychain.remove();
     if (!removed) return c.json({ error: 'not-removed' }, 500);
     if (setup.auth() === 'api-key') setup.setAuth('subscription');
-    return c.json(await answer());
-  });
-
-  app.delete('/frame-reads', async (c) => {
-    const read = FRAME_READ.safeParse(await c.req.json().catch(() => null));
-    if (!read.success) return c.json({ error: 'not-a-read' }, 400);
-    if (!setup.frameReads.remove(read.data)) return c.json({ error: 'no-such-read' }, 404);
     return c.json(await answer());
   });
 

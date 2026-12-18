@@ -24,7 +24,7 @@ export const TOO_LONG_TO_ASK =
 export type Rule =
   | { type: 'own' }
   | { type: 'refuse'; message: string }
-  | { type: 'mac'; kind: ActionKind; step: string | null; detail?: string; readsToo?: boolean }
+  | { type: 'mac'; kind: ActionKind; step: string | null; detail?: string }
   | { type: 'server'; server: string; tool: string };
 
 export type Verdict = { allowed: true } | { allowed: false; reason: string };
@@ -113,11 +113,7 @@ export class Control {
 
   async #mac(rule: Extract<Rule, { type: 'mac' }>, asking: Asking): Promise<Verdict> {
     const policy = this.#options.policy;
-    const kinds: ActionKind[] = rule.readsToo ? ['look', rule.kind] : [rule.kind];
-    if (kinds.some((kind) => policy[kind] === 'deny')) return refused(FORBIDDEN);
-    if (rule.readsToo && policy.look === 'ask' && !(await this.#ask(null, undefined, asking))) {
-      return refused(NOT_ALLOWED);
-    }
+    if (policy[rule.kind] === 'deny') return refused(FORBIDDEN);
     if (policy[rule.kind] === 'allow') return { allowed: true };
     if (rule.detail && rule.detail.length > MAX_DETAIL) return refused(TOO_LONG_TO_ASK);
     return (await this.#ask(rule.step, rule.detail, asking)) ? { allowed: true } : refused(NOT_ALLOWED);
@@ -127,7 +123,7 @@ export class Control {
     const w = asking.words();
     const choice = await asking.action({
       kind: 'permission',
-      question: w.ask(step ?? w.step.operateMac),
+      question: w.ask(step ?? w.step.readMac),
       options: permissionOptions(w),
       ...(detail ? { detail } : {}),
     });

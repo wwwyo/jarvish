@@ -10,19 +10,15 @@ import type {
   SignInState,
 } from '@meow/server/events.ts';
 import type { Skill } from '@meow/server/extensions.ts';
-import type { FrameFetched, FrameFetchRequest } from '@meow/server/frame-fetch.ts';
 import type { ServerInside } from '@meow/server/mcp-inspect.ts';
 import type { SettingChanges, SettingKey, SettingValues } from '@meow/server/setting-ledger.ts';
-import type { PanelTiming } from '@meow/server/timings.ts';
 import type { SetSummary, SetView } from '@meow/server/transcription-eval.ts';
-import type { CommandRun } from '@meow/server/voice-commands.ts';
 import type { AppAnswer } from '@meow/shared/app-settings.ts';
 import { type EdgeCard, type Looking, LOOKING_AT_NOTHING, type Pointing } from '@meow/shared/edge-card.ts';
 import type { Effort } from '@meow/shared/effort.ts';
-import type { FieldAnswer } from '@meow/shared/field.ts';
 import type { SentImage } from '@meow/shared/images.ts';
-import type { InboxItem } from '@meow/shared/inbox.ts';
 import type { PermissionMode } from '@meow/shared/permission-mode.ts';
+import type { SelectionAnswer } from '@meow/shared/selection.ts';
 import { invoke } from '@tauri-apps/api/core';
 
 import type { Box } from './edge.ts';
@@ -532,44 +528,6 @@ export type SendResult =
   | { duplicate: true }
   | { ignored: true };
 
-export class InboxClient {
-  readonly #connection: Connection;
-
-  constructor(connection: Connection) {
-    this.#connection = connection;
-  }
-
-  async items(): Promise<InboxItem[]> {
-    const response = await wrapperFetch(this.#url(''), { headers: this.#headers() });
-    if (!response.ok) throw new Error(`inbox: HTTP ${response.status}`);
-    return ((await response.json()) as { items: InboxItem[] }).items;
-  }
-
-  async done(id: string): Promise<boolean> {
-    return (await this.#post(`${encodeURIComponent(id)}/done`, {})).ok;
-  }
-
-  async later(id: string): Promise<boolean> {
-    return (await this.#post(`${encodeURIComponent(id)}/later`, {})).ok;
-  }
-
-  #post(path: string, body: unknown): Promise<Response> {
-    return wrapperFetch(this.#url(path), {
-      method: 'POST',
-      headers: { ...this.#headers(), 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  }
-
-  #url(path: string): string {
-    return `${this.#connection.baseUrl}/inbox${path ? `/${path}` : ''}`;
-  }
-
-  #headers(): Record<string, string> {
-    return { authorization: `Bearer ${this.#connection.token}` };
-  }
-}
-
 export class SignInClient {
   readonly #connection: Connection;
 
@@ -609,7 +567,6 @@ export class SignInClient {
 }
 
 const ANSWER_TIMEOUT_MS = 10_000;
-const CHECK_TIMEOUT_MS = 10_000;
 
 export class WrapperClient {
   readonly #connection: Connection;
@@ -637,16 +594,6 @@ export class WrapperClient {
         : {}),
     };
     return this.#post('messages', body).then((response) => response.json() as Promise<SendResult>);
-  }
-
-  async voiceCommand(said: string): Promise<CommandRun | null> {
-    const response = await this.#post('voice-commands', { said }, [], CHECK_TIMEOUT_MS);
-    return ((await response.json()) as { run: CommandRun | null }).run;
-  }
-
-  async runCommand(commandId: string): Promise<boolean> {
-    const response = await this.#post(`dictation/commands/${encodeURIComponent(commandId)}/run`, {}, [404, 409, 502]);
-    return response.status === 204;
   }
 
   async answer(actionId: string, choice: string, values?: Record<string, string>): Promise<boolean> {
@@ -679,17 +626,13 @@ export class WrapperClient {
     await this.#post('warm', {});
   }
 
-  async timing(timing: PanelTiming): Promise<void> {
-    await this.#post('timings', timing);
-  }
-
   async answerAppCall(callId: string, answer: AppAnswer): Promise<boolean> {
     const response = await this.#post(`app-calls/${encodeURIComponent(callId)}`, answer, [404]);
     return response.status === 204;
   }
 
-  async answerFieldCall(callId: string, answer: FieldAnswer): Promise<boolean> {
-    const response = await this.#post(`field-calls/${encodeURIComponent(callId)}`, answer, [404]);
+  async answerSelectionCall(callId: string, answer: SelectionAnswer): Promise<boolean> {
+    const response = await this.#post(`selection-calls/${encodeURIComponent(callId)}`, answer, [404]);
     return response.status === 204;
   }
 
@@ -700,11 +643,6 @@ export class WrapperClient {
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`frame: HTTP ${response.status}`);
     return (await response.json()) as { title: string; html: string };
-  }
-
-  async frameFetch(frameId: string, request: FrameFetchRequest): Promise<FrameFetched | null> {
-    const response = await this.#post(`frames/${encodeURIComponent(frameId)}/fetch`, request, [404]);
-    return response.status === 404 ? null : ((await response.json()) as FrameFetched);
   }
 
   async context(): Promise<ContextDetail | null> {
@@ -776,17 +714,11 @@ export class WrapperClient {
   }
 }
 
-export interface FrameRead {
-  title: string;
-  host: string;
-}
-
 export interface SetupView {
   onboarded: boolean;
   harness: string;
   auth: 'subscription' | 'api-key';
   permissionMode: PermissionMode;
-  frameReads: FrameRead[];
   apiKey: { available: boolean; stored: boolean };
 }
 
@@ -824,10 +756,6 @@ export class SetupClient {
 
   removeKey(): Promise<SetupView | { error: string } | { status: number }> {
     return this.#send<SetupView>('DELETE', 'api-key');
-  }
-
-  removeFrameRead(read: FrameRead): Promise<SetupView | { error: string } | { status: number }> {
-    return this.#send<SetupView>('DELETE', 'frame-reads', read);
   }
 
   async accessibility(): Promise<'granted' | 'missing' | 'unknown'> {

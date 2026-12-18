@@ -12,7 +12,6 @@ import {
   placeholdersOf,
 } from './extensions.ts';
 import { type ReadSecurity, readSecurity, type RunSecurity, runSecurity, SECURITY } from './keychain.ts';
-import type { LegacyHeaderSecrets } from './legacy-header-secrets.ts';
 import type { Words } from './words/index.ts';
 
 export const SECRETS_SERVICE = 'jarvish.env';
@@ -224,52 +223,4 @@ export function launcherScripts(
     if (script) scripts[`${entry.name}.sh`] = { server: entry.name, script };
   }
   return scripts;
-}
-
-export function movedName(server: string, header: string, taken: ReadonlySet<string>): string {
-  let base = `${server}_${header}`.toUpperCase().replace(/[^A-Z0-9_]/g, '_');
-  if (!SECRET_NAME.safeParse(base).success) base = `MCP_${base}`;
-  base = base.slice(0, 60);
-  let name = base;
-  for (let n = 2; taken.has(name); n += 1) name = `${base}_${n}`;
-  return name;
-}
-
-export async function moveKeptHeaders(
-  store: Pick<ExtensionsStore, 'extensions' | 'setMcpServer' | 'setSecret'>,
-  legacy: Pick<LegacyHeaderSecrets, 'available' | 'read' | 'remove'>,
-  keychain: Pick<SecretsKeychain, 'available' | 'save' | 'remove'>,
-): Promise<string[]> {
-  if (!legacy.available || !keychain.available) return [];
-  const moved: string[] = [];
-  for (const entry of store.extensions().mcpServers) {
-    const headers = entry.secretHeaders ?? [];
-    if (headers.length === 0) continue;
-    const values = await legacy.read(entry.name);
-    if (!values) continue;
-    const kept = store.extensions().secrets ?? [];
-    if (kept.length + headers.length > MAX_SECRETS) continue;
-    const taken = new Set(kept.map((secret) => secret.name));
-    const saved: Record<string, string> = {};
-    for (const header of headers) {
-      const value = values[header];
-      if (value === undefined) break;
-      const name = movedName(entry.name, header, taken);
-      if (!(await keychain.save(name, value))) break;
-      taken.add(name);
-      saved[header] = name;
-    }
-    if (Object.keys(saved).length !== headers.length) {
-      for (const name of Object.values(saved)) await keychain.remove(name);
-      continue;
-    }
-    const setAt = Date.now();
-    for (const name of Object.values(saved)) store.setSecret({ name, setAt });
-    const { secretHeaders: _headers, secretsAt: _at, ...rest } = entry;
-    const named = Object.fromEntries(Object.entries(saved).map(([header, name]) => [header, `\${${name}}`]));
-    store.setMcpServer({ ...rest, headers: { ...entry.headers, ...named } });
-    await legacy.remove(entry.name);
-    moved.push(entry.name);
-  }
-  return moved;
 }

@@ -2,16 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   closes,
+  type EdgeClose,
   type EdgeEvent,
   type EdgeState,
   edgeState,
   firstEdgeState,
-  type InboxClose,
   keepPinned,
   readPinned,
 } from '../app/edge-state.ts';
 
-const EVERY_CLOSE: InboxClose[] = ['asked', 'elsewhere', 'answered', 'emptied'];
+const EVERY_CLOSE: EdgeClose[] = ['asked', 'elsewhere', 'answered', 'emptied'];
 
 function memoryStorage() {
   const kept = new Map<string, string>();
@@ -22,17 +22,17 @@ function memoryStorage() {
   };
 }
 
-describe('the inbox pin', () => {
-  it('closes the inbox for every reason while it is not pinned', () => {
+describe('the right edge pin', () => {
+  it('closes the right edge for every reason while it is not pinned', () => {
     for (const why of EVERY_CLOSE) expect(closes(why, false)).toBe(true);
   });
 
-  it('keeps a pinned inbox open when the owner turns to another app or answers the last question', () => {
+  it('keeps the pinned right edge open when the owner turns to another app or answers the last question', () => {
     expect(closes('elsewhere', true)).toBe(false);
     expect(closes('answered', true)).toBe(false);
   });
 
-  it('still closes a pinned inbox when the owner closes it or nothing is left to show', () => {
+  it('still closes the pinned right edge when the owner closes it or nothing is left to show', () => {
     expect(closes('asked', true)).toBe(true);
     expect(closes('emptied', true)).toBe(true);
   });

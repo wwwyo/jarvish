@@ -40,18 +40,15 @@ import {
 import type { HarnessContext, HarnessEvent, HarnessSession, JudgeRequest, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
-import { headersHelper } from '../legacy-header-secrets.ts';
 import { MCP_TOKEN_FILE, signInHelper } from '../mcp-oauth.ts';
 import { pluginMcpServers, pluginServers } from '../plugins.ts';
 import { launcherScripts, shellWord, writeLaunchers } from '../secrets.ts';
-import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH } from '../telemetry.ts';
 import { drawsOnPanel, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { fileToolPermissions } from './file-tools.ts';
 import { forgetImages, imagesFolder, removeImages, saveImages, withImagePaths } from './images.ts';
 import { blockedMessage, permissionRequest, toolQuestions } from './questions.ts';
-import { type ResultTiming, TurnClock } from './turn-clock.ts';
 
 export function skillsFolder(workDir: string): string {
   return join(workDir, '.claude', 'skills');
@@ -87,7 +84,6 @@ export interface ClaudeCodeOptions {
   setup?: ClaudeSetup;
   readable?: () => readonly string[];
   query?: QueryFn;
-  now?: () => number;
 }
 
 export interface ClaudeSetup {
@@ -255,7 +251,6 @@ interface Turn {
   newAnswer: boolean;
   textBlocks: Set<number>;
   noticed: boolean;
-  clock?: TurnClock;
   added: { uuid: string; text: string }[];
 }
 
@@ -373,11 +368,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#effortStarted = this.#effort;
     const model = this.#model ?? options.model;
     const inbox = new Inbox();
-    const env = {
-      ...claudeEnv(fromEnvironment, connectors),
-      ...STARTUP_TIMING,
-      ...(this.#context.measuring?.() ? tracingEnv(this.#context.conversationId, this.#context.mcp) : {}),
-    };
+    const env = claudeEnv(fromEnvironment, connectors);
     const readableNow = this.#readableNow();
     this.#readableStarted = JSON.stringify(readableNow);
     const readable = [...readableNow, ...pluginDirs];
@@ -513,7 +504,6 @@ class ClaudeCodeSession implements HarnessSession {
 
   #hand(turn: Turn): void {
     turn.sent = true;
-    if (this.#context.timing) turn.clock = new TurnClock(this.#options.now ?? (() => performance.now()));
     this.#inbox?.push({
       type: 'user',
       message: { role: 'user', content: turn.text },
@@ -689,18 +679,15 @@ class ClaudeCodeSession implements HarnessSession {
         if (!turn || message.parent_tool_use_id !== null) return;
         const event = message.event;
         if (event.type === 'message_start') {
-          turn.clock?.answer(event.message?.model, event.message?.usage);
           turn.newAnswer = true;
           turn.textBlocks.clear();
           return;
         }
         if (event.type === 'content_block_start') {
-          turn.clock?.block(event.index, event.content_block.type);
           if (event.content_block.type === 'text') turn.textBlocks.add(event.index);
           return;
         }
         if (event.type === 'content_block_stop') {
-          turn.clock?.blockEnd(event.index);
           if (turn.textBlocks.delete(event.index) && turn.spoke) this.#emit({ type: 'text-end', turnId: turn.id });
           return;
         }
@@ -708,7 +695,6 @@ class ClaudeCodeSession implements HarnessSession {
         const text = turn.spoke && turn.newAnswer ? `\n\n${event.delta.text}` : event.delta.text;
         turn.spoke = true;
         turn.newAnswer = false;
-        turn.clock?.words();
         this.#emit({ type: 'text-delta', turnId: turn.id, text });
         return;
       }
@@ -737,7 +723,6 @@ class ClaudeCodeSession implements HarnessSession {
         this.#turn = null;
         const failed = message.is_error || message.subtype !== 'success';
         if (failed && !turn.noticed) this.#notice('failed', this.#words().notice.claudeError);
-        if (turn.clock) this.#context.timing?.(turn.id, turn.clock.report(message as ResultTiming));
         this.#emit({ type: 'turn-end', turnId: turn.id, reason: failed ? 'failed' : 'completed' });
         void this.#readContext(q);
         return;
@@ -804,10 +789,6 @@ class ClaudeCodeSession implements HarnessSession {
         }
         return {};
       }),
-      Stop: hook(async (input) => {
-        if (input.hook_event_name === 'Stop') this.#turn?.clock?.effort(input.effort);
-        return {};
-      }),
     };
   }
 
@@ -830,15 +811,10 @@ class ClaudeCodeSession implements HarnessSession {
   async #preToolUse(input: HookInput): Promise<HookJSONOutput> {
     if (input.hook_event_name !== 'PreToolUse') return {};
     const toolName = input.tool_name;
-    if (!input.agent_id) {
-      this.#turn?.clock?.effort(input.effort);
-      this.#turn?.clock?.stepStart(input.tool_use_id, toolName);
-    }
     if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(input.tool_input);
     this.#toolPhase('start', toolName, input.tool_input);
     if (!isMcpTool(toolName)) return {};
     const verdict = await this.#control(toolName, input.tool_input);
-    if (!input.agent_id) this.#turn?.clock?.decided(input.tool_use_id);
     return verdict.allowed ? allowNow("Meow's control allowed this call.") : deny(verdict.reason);
   }
 
@@ -855,7 +831,6 @@ class ClaudeCodeSession implements HarnessSession {
 
   async #toolEnd(input: HookInput): Promise<HookJSONOutput> {
     if (input.hook_event_name !== 'PostToolUse' && input.hook_event_name !== 'PostToolUseFailure') return {};
-    if (!input.agent_id) this.#turn?.clock?.stepEnd(input.tool_use_id);
     if (input.tool_name !== ASK_USER_QUESTION) this.#toolPhase('end', input.tool_name, input.tool_input);
     return {};
   }
@@ -1128,7 +1103,7 @@ export function mcpConfig(
       continue;
     }
     const headers = Object.fromEntries(Object.entries(entry.headers ?? {}).filter(([, value]) => !namesKept(value)));
-    const helper = launcher ? shellWord(launcher) : entry.secretHeaders?.length ? headersHelper(entry.name) : undefined;
+    const helper = launcher ? shellWord(launcher) : undefined;
     servers[entry.name] = { type: entry.type, url: entry.url, headers, ...(helper ? { headersHelper: helper } : {}) };
   }
   for (const role of ROLES) servers[role] = roleServer(mcp, role);
@@ -1145,29 +1120,6 @@ function leftOut(key: string): boolean {
 
 function forTelemetry(key: string): boolean {
   return key.startsWith('OTEL_');
-}
-
-const STARTUP_TIMING = { CLAUDE_CODE_EMIT_STARTUP_TIMING: '1' };
-
-export function tracingEnv(
-  conversationId: string,
-  mcp: { url: string; token: string },
-  env: NodeJS.ProcessEnv = process.env,
-): Record<string, string> {
-  const own = env.OTEL_RESOURCE_ATTRIBUTES?.trim();
-  const conversation = `meow.conversation.id=${encodeURIComponent(conversationId)}`;
-  return {
-    ...STARTUP_TIMING,
-    CLAUDE_CODE_ENABLE_TELEMETRY: '1',
-    CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1',
-    OTEL_TRACES_EXPORTER: 'otlp',
-    OTEL_METRICS_EXPORTER: 'none',
-    OTEL_LOGS_EXPORTER: 'none',
-    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: new URL(OTEL_RELAY_PATH, mcp.url).href,
-    OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: 'http/json',
-    OTEL_EXPORTER_OTLP_TRACES_HEADERS: `${OTEL_RELAY_HEADER}=${encodeURIComponent(mcp.token)}`,
-    OTEL_RESOURCE_ATTRIBUTES: own ? `${own},${conversation}` : conversation,
-  };
 }
 
 export function claudeEnv(named: ReadonlySet<string>, connectors: boolean): Record<string, string> {

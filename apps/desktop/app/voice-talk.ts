@@ -1,4 +1,3 @@
-import type { TurnTiming } from '@meow/server/timings.ts';
 import { type Looking, LOOKING_AT_NOTHING, type Pointing } from '@meow/shared/edge-card.ts';
 
 import type { SendResult, StoredEvent } from './wrapper.ts';
@@ -17,9 +16,7 @@ export interface TalkParts {
   abort(): Promise<void>;
   unsent?(text: string, looking: Looking): void;
   listening?(): boolean;
-  react?(emoji: string): void;
   warm?(): void;
-  timing?(timing: TurnTiming): void;
   now?(): number;
 }
 
@@ -36,10 +33,7 @@ interface Sent {
   added: boolean;
 }
 
-export type HeardTiming = Pick<TurnTiming, 'closed' | 'waited' | 'transcribed' | 'checked'>;
-
 export interface HeardTurn {
-  timing?: HeardTiming;
   complete?: boolean;
   looking?: Promise<Looking> | null;
   pointing?: Promise<Pointing> | null;
@@ -57,11 +51,6 @@ const WARM_EVERY_MS = 5_000;
 
 const NOT_POINTING: Pointing = { pointer: null };
 
-interface Clock {
-  at: number;
-  timing: TurnTiming;
-}
-
 const EARLY_KEPT = 200;
 
 export class Talk {
@@ -70,7 +59,6 @@ export class Talk {
   readonly #open = new Set<string>();
   readonly #actionTurns = new Map<string, string | null>();
   #early: StoredEvent[] = [];
-  readonly #clocks = new Map<string, Clock>();
   #warmedAt = Number.NEGATIVE_INFINITY;
   #sent: Sent | null = null;
   readonly #voiced: Sent[] = [];
@@ -183,11 +171,6 @@ export class Talk {
       sent.turnId = result.turnId;
       if (sent.dropped) return;
       this.#turns.add(result.turnId);
-      if (this.#parts.timing) {
-        const timing: TurnTiming = { turnId: result.turnId, ...turn.timing, sent: this.#now() - at };
-        if (turn.complete !== undefined) timing.complete = turn.complete;
-        this.#clocks.set(result.turnId, { at, timing });
-      }
       const early = this.#early.filter((event) => 'turnId' in event && event.turnId === result.turnId);
       this.#early = this.#early.filter((event) => !early.includes(event));
       for (const event of early) this.event(event);
@@ -201,10 +184,7 @@ export class Talk {
     if (event.type === 'turn-end') {
       for (const sent of this.#voiced.filter((each) => each.turnId === event.turnId)) this.#forget(sent);
     }
-    if (
-      (event.type === 'text-delta' || event.type === 'reaction' || event.type === 'turn-end') &&
-      !this.#turns.has(event.turnId)
-    ) {
+    if ((event.type === 'text-delta' || event.type === 'turn-end') && !this.#turns.has(event.turnId)) {
       this.#early.push(event);
       if (this.#early.length > EARLY_KEPT) this.#early.shift();
     }
@@ -230,22 +210,11 @@ export class Talk {
         last.begun = true;
         if (!this.#ownerTurn) last.shown = true;
       }
-      if (event.type === 'reaction') last.shown = true;
       if (event.type === 'action' || event.type === 'frame' || (event.type === 'tool' && event.phase === 'start')) {
         last.acted = true;
       }
     }
     switch (event.type) {
-      case 'text-delta': {
-        const clock = this.#turns.has(event.turnId) ? this.#clocks.get(event.turnId) : undefined;
-        if (!clock) return;
-        clock.timing.firstWords = this.#now() - clock.at;
-        this.#tell(event.turnId, clock);
-        return;
-      }
-      case 'reaction':
-        if (this.#turns.has(event.turnId)) this.#parts.react?.(event.emoji);
-        return;
       case 'action':
         this.#open.add(event.actionId);
         this.#actionTurns.set(event.actionId, event.turnId);
@@ -253,12 +222,9 @@ export class Talk {
       case 'action-closed':
         this.#open.delete(event.actionId);
         return;
-      case 'turn-end': {
+      case 'turn-end':
         this.#turns.delete(event.turnId);
-        const clock = this.#clocks.get(event.turnId);
-        if (clock) this.#tell(event.turnId, clock);
         return;
-      }
       case 'cleared':
         this.#early = [];
         this.#warmedAt = this.#now();
@@ -284,11 +250,6 @@ export class Talk {
 
   #carriesOn(sent: Sent): boolean {
     return !sent.shown && !sent.acted && !sent.added && this.#open.size === 0;
-  }
-
-  #tell(turnId: string, clock: Clock): void {
-    this.#clocks.delete(turnId);
-    this.#parts.timing?.(clock.timing);
   }
 
   #now(): number {

@@ -1,6 +1,5 @@
 import { type CSSProperties, useEffect, useRef } from 'react';
 
-import type { Destination } from './dictation.ts';
 import type { SignalState } from './notch.ts';
 import { ownerBar } from './voice-level.ts';
 
@@ -18,12 +17,10 @@ export function NotchSignal({
   state,
   level = null,
   label,
-  into = 'meow',
 }: {
   state: SignalState;
   level?: (() => number) | null;
   label: string;
-  into?: Destination['kind'];
 }) {
   const shape = useRef<HTMLSpanElement>(null);
   const follow = following(state);
@@ -53,7 +50,6 @@ export function NotchSignal({
       className="notch-signal"
       data-state={state}
       data-ring={ringed(state) ? '' : undefined}
-      data-into={into === 'meow' ? undefined : into}
       role="img"
       aria-label={`Meow: ${label}`}
     >

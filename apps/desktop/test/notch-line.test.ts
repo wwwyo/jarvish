@@ -33,15 +33,6 @@ describe('the line of talk in the closed notch', () => {
     expect(notchLine({ ...base, orb: 'answering', items: [meow('自分から話しかけた。')] })).toBeNull();
   });
 
-  it("shows the owner's words with the reaction Meow answered them with, also once its turn is over", () => {
-    const reacted: Item = { kind: 'user', id: 'u ok', text: 'ok', reaction: '👍' };
-    const line = { text: 'ok', active: false, reaction: '👍' };
-    expect(notchLine({ ...base, orb: 'thinking', items: [meow('進めますか？'), reacted] })).toEqual(line);
-    expect(notchLine({ ...base, reacted: true, items: [meow('進めますか？'), reacted] })).toEqual(line);
-    expect(notchLine({ ...base, items: [meow('進めますか？'), reacted] })).toBeNull();
-    expect(notchLine({ ...base, orb: 'offline', reacted: true, items: [reacted] })).toBeNull();
-  });
-
   it('shows nothing while nothing is being said', () => {
     expect(notchLine({ ...base, items: [owner('予定は'), meow('空いています。')] })).toBeNull();
     expect(notchLine({ ...base, hearing: '  ' })).toBeNull();

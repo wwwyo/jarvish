@@ -1,11 +1,3 @@
-import {
-  MAX_COMMAND_DESCRIPTION,
-  MAX_COMMAND_NAME,
-  MAX_COMMAND_SNIPPET,
-  MAX_COMMANDS,
-  NO_COMMAND,
-} from '@meow/shared/commands.ts';
-
 import type { Words } from './en.ts';
 
 export const ja: Words = {
@@ -14,8 +6,6 @@ export const ja: Words = {
   allow: '許可',
   deny: '許可しない',
   alwaysAllow: '常に許可',
-  frameReadAlways: (title, host) =>
-    `「常に許可」にすると、このフレーム（${title}）からの ${host} の読み取りは、再起動の後も聞かずに通します。アドレスに載せた内容は ${host} に届きます。新しく描いたフレームでは、また聞きます。`,
 
   step: {
     runCommand: (what) => (what ? `コマンドを実行します（${what}）` : 'コマンドを実行します'),
@@ -26,13 +16,7 @@ export const ja: Words = {
     openServerPage: (server, host) => `${server} のために ${host} のページを開きます`,
     answerServer: (server) => `${server} の求めに答えます`,
     callTool: (parts) => `${parts.join(' の ')} を使います`,
-    operateMac: 'Mac を操作します',
-    openApp: (app) => `${app} を開きます`,
-    openUrl: (where, url) => `${where}で ${url} を開きます`,
-    inBrowser: 'ブラウザ',
-    inChrome: 'あなたの Chrome',
-    quitApp: (app) => `${app} を終了します`,
-    rewriteField: (app) => `${app} で書いている文を書き換えます`,
+    readMac: 'Mac の画面を読みます',
     lookAt: (app, title, image) => {
       const window = title ? `${app} の「${title}」` : `${app} の窓`;
       return image ? `${window}を画像で見ます` : `${window}を読みます`;
@@ -40,11 +24,9 @@ export const ja: Words = {
     signIn: (method) => `Claude Code の認証を「${method}」にします`,
     removeApiKey: 'Anthropic の API キーをキーチェーンから消し、Claude のサブスクに戻します',
     permissionMode: (mode) => `許可を「${mode}」にします`,
-    frameFetch: (method, host) => `${host} に ${method} を送ります`,
     rewriteSoul: 'SOUL.md を書き換えます',
     alwaysLoad: 'Meow が常に読むものを変えます',
     carryPlugins: 'Meow に持ち込む Claude Code のプラグインを変えます',
-    changeCommands: 'ディクテーションのコマンドを変えます',
     moveMemory: (dir) => `メモリの置き場所を ${dir} にします`,
     startAtLogin: (on) =>
       on ? 'ログインしたときに Meow を開くようにします' : 'ログインしたときに Meow を開かないようにします',
@@ -56,30 +38,6 @@ export const ja: Words = {
         .filter(Boolean)
         .join('、')
         .replace(/し$/, 'します'),
-    act: (action, typed, doing) => `${typed ? `「${typed}」と` : ''}${action}（${doing}）`,
-    actions: {
-      launch_app: 'アプリを開きます',
-      bring_to_front: 'ウィンドウを前に出します',
-      set_window_frame: 'ウィンドウを動かすか大きさを変えます',
-      click: '押します',
-      double_click: 'ダブルクリックします',
-      right_click: '右クリックします',
-      type_text: '文字を入れます',
-      set_value: '値を入れます',
-      press_key: 'キーを押します',
-      hotkey: 'キーを組み合わせて押します',
-      scroll: 'スクロールします',
-      drag: 'ドラッグします',
-      invoke_menu: 'メニューを選びます',
-      run_steps: 'いくつかの操作をまとめてします',
-      browser_prepare: 'あなたの Chrome につなぎます',
-      browser_navigate: 'あなたの Chrome でページを開きます',
-      browser_click: 'ページで押します',
-      browser_type: 'ページに文字を入れます',
-      browser_select: 'ページで選びます',
-      browser_pointer: 'ページでポインタを動かします',
-      browser_dialog: 'ページのダイアログに答えます',
-    },
     connectServer: (name) => `MCP サーバー「${name}」をつなぎます`,
     changeServer: (name) => `MCP サーバー「${name}」を直します`,
     signInServer: (name, host) => `${host} で MCP サーバー「${name}」にサインインします（ブラウザが開きます）`,
@@ -137,11 +95,7 @@ export const ja: Words = {
     useSkills: 'スキルを使う',
     tool: (server, tool) => `${server} の ${tool}`,
     working: '作業',
-    open: (what) => `${what} を開く`,
-    aPage: 'ページ',
-    anApp: 'アプリ',
-    mac: 'Mac を操作',
-    browser: 'ブラウザを操作',
+    mac: 'Mac の画面を読む',
     frame: 'フレームを確かめる',
     vocabulary: '用語集を整理',
     settings: '設定の窓を開く',
@@ -185,9 +139,9 @@ export const ja: Words = {
     modelLimit: 'モデルの利用上限に達しました。時間をおいてもう一度話しかけてください。',
     modelError: 'モデルの側でエラーが起きました。もう一度話しかけてください。',
     accessibility:
-      'Mac を操作するにはアクセシビリティの許可が要ります。システム設定 > プライバシーとセキュリティ > アクセシビリティで Meow をオンにしてください。',
+      'Mac の画面を読むにはアクセシビリティの許可が要ります。システム設定 > プライバシーとセキュリティ > アクセシビリティで Meow をオンにしてください。',
     toolBroken: (why) =>
-      `Meow の Mac を操作するツール（Cua Driver）が動きませんでした: ${why}。jarvish のフォルダで bun run sidecars をするか Meow を入れ直して、起動し直してください。`,
+      `Meow の Mac を読むツール（Cua Driver）が動きませんでした: ${why}。jarvish のフォルダで bun run sidecars をするか Meow を入れ直して、起動し直してください。`,
     restarted: (build) => (build ? `Meow を作り直して起動し直しました（${build}）。` : 'Meow を起動し直しました。'),
     restartedNotPulled: (build, why) =>
       `${
@@ -224,8 +178,6 @@ export const ja: Words = {
     tools: 'ツール',
     applied: (done) => `${done}次に話しかけたときから使えます（Meow が起動し直し、会話はそのまま続きます）。`,
     headers: (names) => `ヘッダー: ${names.join(', ')}`,
-    secretHeaders: (names) => `キーチェーンのヘッダー: ${names.join(', ')}`,
-    secretsLetGo: (names) => `\nキーチェーンに入れたヘッダーの値（${names.join(', ')}）は消えます。`,
     noKeychain: 'シークレットを入れるには macOS のキーチェーンが要るので、Mac でだけ使えます。',
     secretNotKept: 'キーチェーンに入れられなかったので、保存していません。',
     secretNotLetGo: 'キーチェーンから消せなかったので、シークレットは残っています。',
@@ -236,8 +188,6 @@ export const ja: Words = {
     secretRemoved: (name) => `シークレット ${name} を消しました。`,
     noSecret: (name) => `シークレット ${name} はありません。`,
     secretInUse: (name, servers) => `${servers.join('、')} が ${name} を使っています。先にそちらを変えてください。`,
-    oldHeaders: (server) =>
-      `${server} には、シークレットより前にキーチェーンへ入れたヘッダーの値が残っています。Meow を起動し直すとシークレットに移るので、そのあとでシークレットを書いてください。`,
     keptInUrl: (names) => `Meow のシークレット（${names.join(', ')}）は url には書けません。ヘッダーに書いてください。`,
     passed: (names) => `渡す環境変数: ${names.join(', ')}`,
     allowed: (what) => `確認なしで使うツール: ${what}`,
@@ -328,25 +278,6 @@ export const ja: Words = {
     badList: (max) => `ファイルか、MCP サーバーの名前と resource の URI で、${max} 個まで並べてください。`,
     soulTooLong: (max) => `SOUL.md は ${max} 文字までです。`,
     soulNotKept: 'SOUL.md を書き込めませんでした。',
-  },
-  commands: {
-    send: { name: '送信', description: '入力欄の文を送る。送信ボタンを押すのと同じ' },
-    off: (line) => `${line}（オフ）`,
-    entry: (name, target) => `${name}: ${target}`,
-    problems: {
-      'too-many': `コマンドは ${MAX_COMMANDS} 個までです。`,
-      'missing-send': '組み込みの「送信」は消せません。送信する操作はこれだけです。',
-      'duplicate-id': '同じ id のコマンドが二つあります。',
-      'duplicate-name': '同じ名前のコマンドが二つあります。',
-      'bad-id': 'id は英数字と - と _ で、64 文字までです。',
-      'reserved-id': `id に「${NO_COMMAND}」は使えません。どのコマンドでもないことを表す値です。`,
-      'bad-name': `名前は 1 行で、1〜${MAX_COMMAND_NAME} 文字です。`,
-      'bad-description': `説明は ${MAX_COMMAND_DESCRIPTION} 文字までです。`,
-      'bad-url': 'URL は http:// か https:// で始めてください。',
-      'bad-app': 'アプリは「アプリケーション」での名前か bundle id を 1 行で書いてください。',
-      'bad-snippet': `入力する文は 1 行で、${MAX_COMMAND_SNIPPET} 文字までです。`,
-      'bad-list': 'コマンドごとに、名前・説明・オンかオフ・する操作が要ります。',
-    },
   },
   memoryWork: {
     importing: (origin) => `${origin} をメモリに取り込む`,

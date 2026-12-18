@@ -9,7 +9,6 @@ use crate::edge::ACTIONS;
 #[serde(rename_all = "lowercase")]
 pub(crate) enum CardKind {
     Action,
-    Inbox,
     Past,
 }
 

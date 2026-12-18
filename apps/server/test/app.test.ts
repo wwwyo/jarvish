@@ -2,7 +2,6 @@ import { type ActionRequest, ALLOW, DENY } from '@meow/shared/action.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { permissionOptions } from '../answers.ts';
-import { OTEL_RELAY_PATH } from '../telemetry.ts';
 import { ja } from '../words/index.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
@@ -516,7 +515,7 @@ describe('a conversation', () => {
     const say = async (text: string, key: string, card?: unknown) =>
       (await post(s, '/conversations/c1/messages', { text, key, card })).json();
 
-    expect(await say('許可', 'k2', { kind: 'inbox', id: 'i-0000000a' })).toMatchObject({ added: true });
+    expect(await say('許可', 'k2', { kind: 'past', id: 'p-none' })).toMatchObject({ added: true });
     expect(await say('明日の天気は？', 'k3', { kind: 'action', id: cities })).toMatchObject({ added: true });
     expect(harness.added.at(-1)).toBe(
       '明日の天気は？\n\n[Meow] The user has open beside the list the card waiting for their answer: "どこに泊まりますか？" ("東京", "大阪"). Their words did not pick an option; it is answered on the card.',
@@ -530,39 +529,6 @@ describe('a conversation', () => {
     expect(
       (await post(s, '/conversations/c1/messages', { text: 'x', key: 'k8', card: { kind: 'space', id: 'a' } })).status,
     ).toBe(400);
-  });
-
-  it('lets Jev read words the word lists cannot, and leaves the question open when Jev is unsure', async () => {
-    const harness = new FakeHarness();
-    const answers: (string | null)[] = [];
-    harness.onSend = (context, _turnId, text) => {
-      if (text !== 'go') return;
-      void (async () => {
-        answers.push(await context.action(CITIES));
-        answers.push(await context.action(CITIES));
-      })();
-    };
-    const heard: string[] = [];
-    const readAnswer = async (_request: ActionRequest, words: string) => {
-      heard.push(words);
-      return words === '関西の方で' ? 'osaka' : null;
-    };
-    current = setup(harness, { readAnswer });
-    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
-    const first = await askOf(current);
-
-    const sure = await post(current, '/conversations/c1/messages', { text: '関西の方で', key: 'k2' });
-    expect(await sure.json()).toEqual({ answered: first, choice: 'osaka' });
-    const second = (await waitFor(
-      () => eventsOf(current?.store as Setup['store'], 'c1').filter((e) => e.type === 'action')[1],
-    )) as { actionId: string };
-    const unsure = await post(current, '/conversations/c1/messages', { text: 'うーん', key: 'k3' });
-    expect(await unsure.json()).toMatchObject({ added: true });
-    expect(heard).toEqual(['関西の方で', 'うーん']);
-    expect(answers).toEqual(['osaka']);
-    const closed = eventsOf(current.store, 'c1').filter((e) => e.type === 'action-closed');
-    expect(closed.map((e) => (e as { actionId: string }).actionId)).toEqual([first]);
-    expect(second.actionId).not.toBe(first);
   });
 
   it('counts an unanswered question as no answer', async () => {
@@ -731,7 +697,7 @@ describe('short words heard by the voice', () => {
 });
 
 describe('every route needs the client token', () => {
-  const open = new Set(['/health', OTEL_RELAY_PATH]);
+  const open = new Set(['/health']);
 
   it('refuses each route that is not open to all without the token', async () => {
     current = setup(new FakeHarness());

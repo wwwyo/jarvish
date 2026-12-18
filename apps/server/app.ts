@@ -1,7 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 
 import { MAX_FIELD_VALUE } from '@meow/shared/action.ts';
-import { commandModelKey, DEFAULT_COMMAND_MODEL } from '@meow/shared/command-model.ts';
 import { EDGE_CARD_KINDS } from '@meow/shared/edge-card.ts';
 import { EFFORTS } from '@meow/shared/effort.ts';
 import { IMAGE_TYPES, MAX_IMAGE_BASE64, MAX_IMAGES, MAX_THUMB_BASE64 } from '@meow/shared/images.ts';
@@ -16,8 +15,6 @@ import { appAnswerBody, AppBridge } from './app-calls.ts';
 import type { AssistantNames } from './assistant.ts';
 import { BUILD } from './build.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
-import { type CliResult, macOpenCommand, type OpenAction } from './control/open.ts';
-import { DEFAULT_POLICY } from './control/policy.ts';
 import { snapshotFor } from './control/snapshot.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
@@ -25,34 +22,26 @@ import { debugWorks, secretValues } from './debug-works.ts';
 import { debugRoutes, type DebugSettings, type RestartPlace } from './debug.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
-import { fieldAnswerBody, Fields } from './field.ts';
-import { FrameFetch, frameFetchBody } from './frame-fetch.ts';
 import type { Frames } from './frames.ts';
-import { type Inbox, inboxRoutes } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
-import type { LegacyHeaderSecrets } from './legacy-header-secrets.ts';
 import type { Inspect } from './mcp-inspect.ts';
 import { isSignInNeeded, type McpOAuth, signInNotice } from './mcp-oauth.ts';
 import { handleMcp, type Passes } from './mcp.ts';
 import { memoryRoutes, type MemorySetup } from './memory/routes.ts';
-import { type SecretsKeychain, secretsKeychain } from './secrets.ts';
+import type { SecretsKeychain } from './secrets.ts';
+import { selectionAnswerBody, Selections } from './selection.ts';
 import { ledger, type LedgerDeps, ledgerRoutes } from './setting-ledger.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
-import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH, type Traces } from './telemetry.ts';
-import { panelTimingBody } from './timings.ts';
 import { claudeHistoryFile, EvalFolder, evalRoutes, type SentenceSources } from './transcription-eval.ts';
 import { dropWord, keepWord, renameWord, type VocabularyStore } from './vocabulary.ts';
-import { type CommandCheck, commandCheckBody, commandChecker, commandToRun } from './voice-commands.ts';
 import { wordsFor } from './words/index.ts';
 import type { Works } from './work.ts';
 
 export interface AppOptions {
   conversations: Conversations;
   frames: Frames;
-  fields?: Fields;
-  checkCommand?: CommandCheck;
-  openCommand?: (action: OpenAction) => Promise<CliResult>;
+  selections?: Selections;
   clientToken: string;
   port: number;
   allowedOrigins: readonly string[];
@@ -67,15 +56,12 @@ export interface AppOptions {
   memory?: MemorySetup;
   setup?: SetupRouteOptions;
   inspect?: Inspect;
-  legacyHeaderSecrets?: LegacyHeaderSecrets;
   secrets?: SecretsKeychain;
   pluginServers?: PluginServerRoutes;
   oauth: McpOAuth;
-  traces?: Traces | null;
   assistant?: AssistantNames;
   debug?: RestartPlace & { settings: DebugSettings; sentences?: SentenceSources };
   works?: Works;
-  inbox?: Inbox;
 }
 
 const edgeCardSchema = z.object({ kind: z.enum(EDGE_CARD_KINDS), id: z.string().min(1).max(100) });
@@ -107,38 +93,15 @@ const answerBody = z.object({
   values: z.record(z.string().min(1).max(100), z.string().max(MAX_FIELD_VALUE)).optional(),
 });
 const codeBody = z.object({ code: z.string().min(1).max(512) });
-const MAX_FRAME_BODY = 256_000;
-const MAX_FIELD_BODY = 2_000_000;
+const MAX_SELECTION_BODY = 64_000;
 const MAX_APP_ANSWER = MAX_IMAGE_BASE64 + 64_000;
-const MAX_TRACE_BODY = 4_000_000;
 
 export function createApp(options: AppOptions): Hono {
   const { conversations, frames, clientToken, port } = options;
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
   const origins = new Set(options.allowedOrigins);
   const appCalls = new AppBridge(conversations);
-  const fields = options.fields ?? new Fields(conversations);
-  const checkCommand =
-    options.checkCommand ??
-    commandChecker({
-      readKey: () =>
-        (options.secrets ?? secretsKeychain).read(
-          commandModelKey(options.setup?.setup.commandModel() ?? DEFAULT_COMMAND_MODEL),
-        ),
-    });
-  const openCommand = options.openCommand ?? macOpenCommand;
-  const commands = () => options.setup?.setup.commands(options.language.language()) ?? [];
-  const fieldsAllowed = () => {
-    const policy = options.control?.policy ?? DEFAULT_POLICY;
-    return policy.look === 'allow' && policy.rewrite === 'allow';
-  };
-  const frameFetch = new FrameFetch({
-    frame: (conversationId, frameId) => frames.get(conversationId, frameId),
-    ...(options.setup ? { reads: options.setup.setup.frameReads } : {}),
-    action: (conversationId, request) => conversations.actionApart(conversationId, request),
-    readSecret: (name) => (options.secrets ?? secretsKeychain).read(name),
-    words: () => wordsFor(options.language.language()),
-  });
+  const selections = options.selections ?? new Selections(conversations);
   const { oauth } = options;
   oauth.listen((ended) => {
     conversations.broadcastAll({ type: 'extensions' });
@@ -164,12 +127,10 @@ export function createApp(options: AppOptions): Hono {
       conversations,
       frames,
       appCalls,
-      fields,
       vocabulary: options.vocabulary,
       extensions: options.extensions,
       oauth,
       skillsFolder: options.skillsFolder,
-      legacyHeaderSecrets: options.legacyHeaderSecrets,
       secrets: options.secrets,
       control: options.control,
       ...(options.passes ? { passes: options.passes } : {}),
@@ -181,22 +142,9 @@ export function createApp(options: AppOptions): Hono {
       ...(options.setup ? { setup: options.setup } : {}),
       ...(options.works ? { works: options.works } : {}),
       ...(options.memory ? { memory: options.memory } : {}),
-      ...(options.inbox ? { inbox: options.inbox } : {}),
     }),
   );
   app.all('/mcp/:role', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
-
-  app.post(OTEL_RELAY_PATH, async (c) => {
-    const token = c.req.header(OTEL_RELAY_HEADER);
-    if (!token || conversations.conversationForMcpToken(token) === null) return c.text('unauthorized', 401);
-    if (!options.traces) return c.text('no collector', 404);
-    const body = await boundedJson(c.req.raw, MAX_TRACE_BODY);
-    if (!body || typeof body !== 'object' || !Array.isArray((body as { resourceSpans?: unknown }).resourceSpans)) {
-      return c.text('bad traces', 400);
-    }
-    void options.traces.forward(JSON.stringify(body));
-    return c.json({});
-  });
 
   app.get('/mcp-oauth/:name/headers', async (c) => {
     const token = bearerOf(c.req.header('authorization'));
@@ -268,7 +216,6 @@ export function createApp(options: AppOptions): Hono {
       options.language,
       options.inspect,
       options.pluginServers,
-      options.legacyHeaderSecrets,
       options.skillsFolder,
       options.secrets,
       oauth,
@@ -312,25 +259,6 @@ export function createApp(options: AppOptions): Hono {
     });
   }
   if (options.memory) app.route('/memory', memoryRoutes(options.memory));
-
-  for (const path of ['/inbox', '/inbox/*']) {
-    app.use(
-      path,
-      cors({
-        origin: (origin) => (origins.has(origin) ? origin : null),
-        allowMethods: ['GET', 'POST'],
-        allowHeaders: ['authorization', 'content-type'],
-        maxAge: 600,
-      }),
-    );
-    app.use(path, async (c, next) => {
-      const token = bearerOf(c.req.header('authorization'));
-      if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
-      if (!options.inbox) return c.text('not here', 404);
-      await next();
-    });
-  }
-  if (options.inbox) app.route('/inbox', inboxRoutes(options.inbox));
 
   for (const path of ['/settings', '/settings/*']) {
     app.use(
@@ -461,7 +389,7 @@ export function createApp(options: AppOptions): Hono {
     const snapshot =
       pointer && control
         ? snapshotFor(
-            { driver: control.driver, ownPids: control.ownPids, selection: fields.selection(c.req.param('id')) },
+            { driver: control.driver, ownPids: control.ownPids, selection: selections.selection(c.req.param('id')) },
             pointer,
             control.policy.look,
           )
@@ -532,51 +460,17 @@ export function createApp(options: AppOptions): Hono {
     return taken ? c.body(null, 204) : c.text('no such call', 404);
   });
 
-  app.post('/conversations/:id/field-calls/:callId', async (c) => {
-    const parsed = fieldAnswerBody.safeParse(await boundedJson(c.req.raw, MAX_FIELD_BODY));
+  app.post('/conversations/:id/selection-calls/:callId', async (c) => {
+    const parsed = selectionAnswerBody.safeParse(await boundedJson(c.req.raw, MAX_SELECTION_BODY));
     if (!parsed.success) return c.text('bad answer', 400);
-    const taken = fields.answer(c.req.param('id'), c.req.param('callId'), parsed.data);
+    const taken = selections.answer(c.req.param('id'), c.req.param('callId'), parsed.data);
     return taken ? c.body(null, 204) : c.text('no such call', 404);
-  });
-
-  app.post('/conversations/:id/voice-commands', async (c) => {
-    const parsed = commandCheckBody.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.text('bad turn', 400);
-    const listed = commands();
-    const checked = await checkCommand({
-      said: parsed.data.said,
-      language: options.language.language(),
-      commands: listed,
-    });
-    return c.json({ run: commandToRun(checked, listed) });
-  });
-
-  app.post('/conversations/:id/dictation/commands/:commandId/run', async (c) => {
-    if (!fieldsAllowed()) return c.text('fields are not allowed', 403);
-    const command = commands().find((each) => each.id === c.req.param('commandId'));
-    if (!command) return c.text('no such command', 404);
-    const { action } = command;
-    if (!command.on || (action.kind !== 'url' && action.kind !== 'app')) return c.text('not a command to open', 409);
-    const opened = await openCommand(action);
-    if (opened.ok) return c.body(null, 204);
-    const reason = action.kind === 'url' ? opened.message.replaceAll(action.url, '<url>') : opened.message;
-    console.error(`[meow] dictation command ${command.id} (${action.kind}) did not open: ${opened.code} ${reason}`);
-    return c.text(opened.message, 502);
   });
 
   app.get('/conversations/:id/frames/:frameId', (c) => {
     const frameId = c.req.param('frameId');
     const frame = FRAME_ID.test(frameId) ? frames.get(c.req.param('id'), frameId) : null;
     return frame === null ? c.text('no such frame', 404) : c.json({ title: frame.title, html: frame.html });
-  });
-
-  app.post('/conversations/:id/frames/:frameId/fetch', async (c) => {
-    const frameId = c.req.param('frameId');
-    if (!FRAME_ID.test(frameId)) return c.text('no such frame', 404);
-    const parsed = frameFetchBody.safeParse(await boundedJson(c.req.raw, MAX_FRAME_BODY));
-    if (!parsed.success) return c.text('bad request', 400);
-    const fetched = await frameFetch.fetch(c.req.param('id'), frameId, parsed.data);
-    return fetched === null ? c.text('no such frame', 404) : c.json(fetched);
   });
 
   app.get('/conversations/:id/past-actions', (c) => c.json({ actions: conversations.pastActions(c.req.param('id')) }));
@@ -600,13 +494,6 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/warm', (c) => {
     conversations.warm(c.req.param('id'));
     return c.body(null, 202);
-  });
-
-  app.post('/conversations/:id/timings', async (c) => {
-    const parsed = panelTimingBody.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.text('bad timing', 400);
-    conversations.panelTiming(parsed.data);
-    return c.body(null, 204);
   });
 
   app.post('/conversations/:id/abort', async (c) => {

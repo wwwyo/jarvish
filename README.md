@@ -7,7 +7,7 @@
 
 [![CI](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml/badge.svg)](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-jarvish runs Meow, a personal AI for one owner, on the owner's Mac. Say or type whatever comes to mind, hands free, and Meow answers in text and with frames you can press, then does the work on your Mac.
+jarvish runs Meow, a personal AI for one owner, on the owner's Mac. Say or type whatever comes to mind, hands free, and Meow answers in text and with frames you can press: it explains what you see on your screen and how to use the tools in front of you.
 
 > **Early.** It runs on an Apple silicon Mac (macOS 13 or later), for one person, on your own Claude subscription or Anthropic API key. You build it from this repository.
 
@@ -18,9 +18,8 @@ Point at a page in another app and say "what is this?". Meow reads the window yo
 - **Hands free 🎙️**: the panel at the camera notch always listens.
 - **Answers you can press 💬**: Meow draws frames with choice buttons, lists and diagrams under its reply. A press is your reply.
 - **Asks before it acts 🙋**: when a step needs your yes, a card shows at the right edge, and you answer by click or by voice.
-- **Works your Mac 🖥️**: it opens apps and pages, arranges windows and operates apps and web pages, each step under an allow, ask or deny policy.
+- **Reads your screen 🖥️**: it reads the windows and web pages you point at, under an allow, ask or deny policy, and tells you how to do things there yourself.
 - **Remembers you 🧠**: what you say goes to a memory of Markdown files in Git, and Meow recalls it in later conversations.
-- **Types what you say ⌨️**: your words go into another app's text field.
 
 ## QuickStart
 
@@ -42,9 +41,8 @@ To keep Accessibility allowed across builds, run `bun run signing:setup` once. T
 ## Where your keys go
 
 - **Claude**: Meow signs in as your own Claude Code does. If you pick an Anthropic API key instead, it is kept only in the macOS Keychain.
-- **Secrets**: keys you keep in Meow (Settings > Secrets, or when Meow asks on a card) live only in the macOS Keychain. An MCP server's settings or a frame's fetch names one as `${NAME}`.
-- **Judging model**: the model that judges whether words said to Meow run a voice command, and reads unclear spoken answers (Jev, by TypeSafe) takes its key in Settings > Judging model, kept in the macOS Keychain like the other secrets.
-- **Optional services**: Pi and OpenTelemetry take their keys from environment variables (the model provider's own variable, `OTEL_EXPORTER_OTLP_HEADERS`). Meow reads the OpenTelemetry ones from your login shell. It gets Pi's only when you open it from a shell that exports it, not from the Finder or at login.
+- **Secrets**: keys you keep in Meow (Settings > Secrets, or when Meow asks on a card) live only in the macOS Keychain. An MCP server's settings name one as `${NAME}`.
+- **Pi**: Pi takes its key from the model provider's own environment variable. Meow gets it only when you open it from a shell that exports it, not from the Finder or at login.
 
 ## License
 

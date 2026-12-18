@@ -117,7 +117,7 @@ it('starts on the spaces and frames kept before frames belonged to replies, and 
   db.prepare('INSERT INTO frames (id, space, data, updated_at) VALUES (?, ?, ?, ?)').run(
     'f-0000000a',
     'weather',
-    JSON.stringify({ id: 'f-0000000a', title: '天気', html: '<p>晴</p>', hosts: [] }),
+    JSON.stringify({ id: 'f-0000000a', title: '天気', html: '<p>晴</p>' }),
     'now',
   );
   db.prepare('INSERT INTO events (conversation_id, seq, at, data) VALUES (?, ?, ?, ?)').run(

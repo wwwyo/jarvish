@@ -4,7 +4,6 @@ import { Play, X } from 'lucide-react';
 import { type MouseEvent, type UIEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { Reply } from './conversation.ts';
-import type { FrameFetcher } from './frame-bridge.ts';
 import { Frame } from './Frame.tsx';
 import type { Messages } from './i18n/index.ts';
 import { LinkedText } from './LinkedText.tsx';
@@ -12,7 +11,6 @@ import { SnippetCard } from './SnippetCard.tsx';
 
 export interface ReplyFrames {
   load(frameId: string): Promise<{ title: string; html: string } | null>;
-  fetch: FrameFetcher | null;
   say(text: string): void;
 }
 
@@ -85,7 +83,7 @@ function LoadedFrame({ frameId, title, frames }: { frameId: string; title: strin
     };
   }, [frameId, frames]);
   if (html === null) return null;
-  return <Frame frameId={frameId} title={title} html={html} fetch={frames.fetch} onSay={frames.say} />;
+  return <Frame title={title} html={html} onSay={frames.say} />;
 }
 
 export function ReplyParts({

@@ -1,16 +1,3 @@
-import { COMMAND_MODEL_IDS, COMMAND_MODELS, type CommandModel } from '@meow/shared/command-model.ts';
-import {
-  checkCommands,
-  type Command,
-  COMMAND_LIST,
-  commandTarget,
-  CUSTOM_KINDS,
-  MAX_COMMANDS,
-  SEND_ID,
-  SEND_KEY_LABELS,
-  SEND_KEYS,
-} from '@meow/shared/commands.ts';
-import { DICTATION_KEY, HELD_KEYS, type HeldKey, MAX_HELD_KEYS } from '@meow/shared/dictation-key.ts';
 import { type Effort, EFFORTS } from '@meow/shared/effort.ts';
 import { type Language, LANGUAGES } from '@meow/shared/language.ts';
 import { PERMISSION_MODES, type PermissionMode } from '@meow/shared/permission-mode.ts';
@@ -31,10 +18,6 @@ import type { Words } from './words/index.ts';
 export const SETTING_KEYS = [
   'assistant',
   'language',
-  'dictation',
-  'dictation_key',
-  'commands',
-  'command_model',
   'model',
   'effort',
   'permission_mode',
@@ -60,10 +43,6 @@ export interface DebugValue {
 export interface SettingValues {
   assistant: Assistant;
   language: Language;
-  dictation: boolean;
-  dictation_key: HeldKey[];
-  commands: Command[];
-  command_model: CommandModel;
   model: string | null;
   effort: Effort | null;
   permission_mode: PermissionMode;
@@ -78,10 +57,6 @@ export interface SettingValues {
 export interface SettingChanges {
   assistant: Partial<Assistant>;
   language: Language;
-  dictation: boolean;
-  dictation_key: HeldKey[];
-  commands: Command[];
-  command_model: CommandModel;
   model: string | null;
   effort: Effort | null;
   permission_mode: PermissionMode;
@@ -168,63 +143,6 @@ export function ledger(deps: LedgerDeps): Ledger {
         return null;
       },
     },
-    dictation: setup
-      ? {
-          value: z.boolean(),
-          choices:
-            'true (what the user says while holding the dictation_key is typed wherever the keyboard focus is) or false',
-          read: () => setup.setup.dictation(),
-          write: (on) => {
-            setup.setup.setDictation(on);
-            return null;
-          },
-          applied: 'from the next time the user speaks.',
-        }
-      : 'absent',
-    dictation_key: setup
-      ? {
-          value: DICTATION_KEY,
-          choices: `the modifier keys held together to dictate, 1 to ${MAX_HELD_KEYS} of ${HELD_KEYS.join(', ')} (KeyboardEvent.code names)`,
-          read: () => setup.setup.dictationKey(),
-          write: (keys) => {
-            setup.setup.setDictationKey(keys);
-            return null;
-          },
-          applied: 'at once.',
-        }
-      : 'absent',
-    commands: setup
-      ? {
-          value: COMMAND_LIST,
-          choices: `the whole list of dictation commands, up to ${MAX_COMMANDS}, each {id, name, description, on, action}; a unique name of one line; description says when to use it; action is {kind: "${CUSTOM_KINDS[0]}", url} (http or https), {kind: "${CUSTOM_KINDS[1]}", app} (its name in /Applications or its bundle id) or {kind: "${CUSTOM_KINDS[2]}", text} (one line typed into the field); a new command takes a new id of letters, digits, - or _; the built-in {id: "${SEND_ID}", action: {kind: "send", key}} stays, with key ${SEND_KEYS.join(' or ')}`,
-          read: () => setup.setup.commands(language.language()),
-          write: (commands) => {
-            setup.setup.setCommands(commands);
-            return null;
-          },
-          bad: (input, w) => {
-            const checked = checkCommands(input);
-            return w.commands.problems[checked.ok ? 'bad-list' : checked.problem];
-          },
-          ask: (commands, w) => ({ step: w.step.changeCommands, detail: commandLines(commands, w) }),
-          applied: 'from the next time the user speaks.',
-        }
-      : 'absent',
-    command_model: setup
-      ? {
-          value: z.enum(COMMAND_MODEL_IDS),
-          choices: COMMAND_MODEL_IDS.map(
-            (id) =>
-              `${id} (${COMMAND_MODELS[id].name} by ${COMMAND_MODELS[id].maker}, key in the secret ${COMMAND_MODELS[id].key})`,
-          ).join(', '),
-          read: () => setup.setup.commandModel(),
-          write: (model) => {
-            setup.setup.setCommandModel(model);
-            return null;
-          },
-          applied: 'from the next time the user speaks.',
-        }
-      : 'absent',
     model:
       models && modelIds.length > 0
         ? {
@@ -384,17 +302,6 @@ export function ledger(deps: LedgerDeps): Ledger {
 
 function effortChoices(now: ModelChoices): string {
   return now.efforts.length > 0 ? `null for the default, ${now.efforts.join(', ')}` : 'none for this model';
-}
-
-function commandLines(commands: Command[], w: Words): string {
-  return commands
-    .map((command) => {
-      const target =
-        command.action.kind === 'send' ? SEND_KEY_LABELS[command.action.key] : commandTarget(command.action);
-      const line = w.commands.entry(command.name, target ?? '');
-      return command.on ? line : w.commands.off(line);
-    })
-    .join('\n');
 }
 
 function shortened(text: string, max: number): string {

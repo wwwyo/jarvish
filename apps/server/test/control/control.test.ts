@@ -50,22 +50,22 @@ describe("Meow's control", () => {
   });
 
   it('lets a step it allowed through once, with the same arguments, for the same conversation only', async () => {
-    const it = made({ rule: { type: 'mac', kind: 'operate', step: 'Click', detail: 'click' } });
-    expect(await it.decide('mcp__mac__click', { pid: 1, what: 'Save' })).toEqual({ allowed: true });
+    const it = made({ rule: { type: 'mac', kind: 'look', step: 'Read a window' }, policy: { look: 'ask' } });
+    expect(await it.decide('mcp__mac__get_window_state', { pid: 1 })).toEqual({ allowed: true });
     expect(it.asked).toHaveLength(1);
-    expect(it.control.passed('other', 'mcp__mac__click', { pid: 1 })).toBe(false);
-    expect(it.control.passed('t', 'mcp__mac__click', { pid: 2 })).toBe(false);
-    expect(it.control.passed('t', 'mcp__mac__click', { pid: 1 })).toBe(true);
-    expect(it.control.passed('t', 'mcp__mac__click', { pid: 1 })).toBe(false);
+    expect(it.control.passed('other', 'mcp__mac__get_window_state', { pid: 1 })).toBe(false);
+    expect(it.control.passed('t', 'mcp__mac__get_window_state', { pid: 2 })).toBe(false);
+    expect(it.control.passed('t', 'mcp__mac__get_window_state', { pid: 1 })).toBe(true);
+    expect(it.control.passed('t', 'mcp__mac__get_window_state', { pid: 1 })).toBe(false);
   });
 
   it('asks nothing and passes nothing where the policy forbids the step or the owner says no', async () => {
-    const forbidden = made({ rule: { type: 'mac', kind: 'operate', step: 'Click' }, policy: { operate: 'deny' } });
-    expect(await forbidden.decide('mcp__mac__click')).toEqual({ allowed: false, reason: FORBIDDEN });
+    const forbidden = made({ rule: { type: 'mac', kind: 'look', step: 'Read' }, policy: { look: 'deny' } });
+    expect(await forbidden.decide('mcp__mac__list_windows')).toEqual({ allowed: false, reason: FORBIDDEN });
     expect(forbidden.asked).toEqual([]);
-    const declined = made({ rule: { type: 'mac', kind: 'operate', step: 'Click' }, answer: DENY });
-    expect(await declined.decide('mcp__mac__click')).toEqual({ allowed: false, reason: NOT_ALLOWED });
-    expect(declined.control.passed('t', 'mcp__mac__click', {})).toBe(false);
+    const declined = made({ rule: { type: 'mac', kind: 'look', step: 'Read' }, policy: { look: 'ask' }, answer: DENY });
+    expect(await declined.decide('mcp__mac__list_windows')).toEqual({ allowed: false, reason: NOT_ALLOWED });
+    expect(declined.control.passed('t', 'mcp__mac__list_windows', {})).toBe(false);
   });
 
   it("asks on the card before an owner server's tool, and keeps 「常に許可」 on the server", async () => {

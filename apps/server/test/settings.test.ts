@@ -5,15 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { ToolPermissions } from '../tool-permissions.ts';
-import {
-  clientHeaders,
-  FakeHarness,
-  fakeLegacyHeaderSecrets,
-  fakeSecrets,
-  HOST,
-  type Setup,
-  setup,
-} from './helpers.ts';
+import { clientHeaders, FakeHarness, fakeSecrets, HOST, type Setup, setup } from './helpers.ts';
 
 let current: Setup | null = null;
 const folders: string[] = [];
@@ -167,37 +159,6 @@ describe('the settings window', () => {
       expect((await call(t, 'PUT', '/extensions/secrets/KEY', { value })).status).toBe(400);
     }
     expect(kept.size).toBe(0);
-  });
-
-  it('keeps header values typed before secrets only while the server stays where it was', async () => {
-    const { legacy, kept } = fakeLegacyHeaderSecrets();
-    const s = started({ legacyHeaderSecrets: legacy });
-    kept.set('notes', JSON.stringify({ Authorization: 'Bearer old' }));
-    s.store.setMcpServer({ ...notes, type: 'http', headers: {}, secretHeaders: ['Authorization'], secretsAt: 1 });
-
-    expect(
-      (await call(s, 'PUT', '/extensions/mcp-servers/notes', { ...notes, url: 'https://notes.example/v2' })).status,
-    ).toBe(200);
-    expect(s.store.extensions().mcpServers[0]?.secretHeaders).toEqual(['Authorization']);
-    expect(kept.has('notes')).toBe(true);
-
-    // oxlint-disable-next-line jarvish/no-comments
-    // Claude Code takes one headersHelper a server, so a secret kept in Meow waits until they have moved.
-    s.store.setSecret({ name: 'NOTES_TEAM', setAt: 1 });
-    const both = await call(s, 'PUT', '/extensions/mcp-servers/notes', {
-      ...notes,
-      url: 'https://notes.example/v2',
-      headers: { 'X-Team': '${NOTES_TEAM}' },
-    });
-    expect(both.status).toBe(409);
-    expect(s.store.extensions().mcpServers[0]?.headers).toEqual({});
-
-    expect(
-      (await call(s, 'PUT', '/extensions/mcp-servers/notes', { ...notes, url: 'https://elsewhere.example/mcp' }))
-        .status,
-    ).toBe(200);
-    expect(s.store.extensions().mcpServers[0]?.secretHeaders).toBeUndefined();
-    expect(kept.has('notes')).toBe(false);
   });
 
   it('lets a tool run without asking, and asks again, per tool', async () => {

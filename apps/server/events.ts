@@ -1,6 +1,6 @@
 import type { ActionKind, ActionOption, ActionRequest } from '@meow/shared/action.ts';
 import type { AppCall } from '@meow/shared/app-settings.ts';
-import type { FieldCall } from '@meow/shared/field.ts';
+import type { SelectionCall } from '@meow/shared/selection.ts';
 import type { TurnFrom } from '@meow/shared/turn-from.ts';
 import type { WorkEvent } from '@meow/shared/work.ts';
 
@@ -70,7 +70,6 @@ export type MeowEvent =
   | { type: 'snippet'; turnId: string; text: string }
   | { type: 'frame'; turnId: string | null; frameId: string; title: string }
   | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string; label?: string }
-  | { type: 'reaction'; turnId: string; emoji: string }
   | { type: 'status'; model: ModelInfo | null; context: ContextUse | null }
   | ({
       type: 'action';
@@ -92,8 +91,7 @@ export type LiveEvent =
   | { type: 'mute'; turnId: string | null }
   | { type: 'setting'; key: SettingKey }
   | { type: 'app-call'; callId: string; call: AppCall }
-  | { type: 'field-call'; callId: string; call: FieldCall }
-  | { type: 'inbox' }
+  | { type: 'selection-call'; callId: string; call: SelectionCall }
   | { type: 'extensions' };
 
 export interface AddedServer {
@@ -101,8 +99,6 @@ export interface AddedServer {
   type: 'http' | 'sse' | 'stdio';
   url?: string;
   headers?: Record<string, string>;
-  secretHeaders?: string[];
-  secretsAt?: number;
   command?: string;
   args?: string[];
   env?: string[];

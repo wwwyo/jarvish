@@ -85,16 +85,14 @@ describe("Meow's own setup as tools", () => {
   it('lists every setting with its choices, and the sign-in tools only with Claude Code', async () => {
     const { client } = await started();
     const names = (await client.listTools()).tools.map((tool) => tool.name);
-    expect(names).toEqual(
-      expect.arrayContaining(['settings_read', 'setting_set', 'sign_in_set', 'api_key_remove', 'allowed_remove']),
-    );
-    for (const gone of ['language_set', 'effort_set', 'permission_mode_set', 'network_remove', 'network_allow']) {
+    expect(names).toEqual(expect.arrayContaining(['settings_read', 'setting_set', 'sign_in_set', 'api_key_remove']));
+    for (const gone of ['language_set', 'effort_set', 'permission_mode_set', 'network_remove', 'allowed_remove']) {
       expect(names).not.toContain(gone);
     }
     await current?.cleanup();
     const pi = await started('pi');
     const piNames = (await pi.client.listTools()).tools.map((tool) => tool.name);
-    expect(piNames).toEqual(expect.arrayContaining(['settings_read', 'setting_set', 'allowed_remove']));
+    expect(piNames).toEqual(expect.arrayContaining(['settings_read', 'setting_set']));
     expect(piNames).not.toContain('sign_in_set');
     const read = textOf(await pi.client.callTool({ name: 'settings_read', arguments: {} }));
     expect(read).toContain('language: "ja"');
@@ -113,25 +111,6 @@ describe("Meow's own setup as tools", () => {
       arguments: { setting: { key: 'permission_mode', value: 'sometimes' } },
     });
     expect(bad.isError).toBe(true);
-  });
-
-  it('takes a frame read out of what is always allowed', async () => {
-    const { client, owner } = await started();
-    owner.frameReads.add({ frame: 'f-0000abcd', title: 'Weather', host: 'api.example.com' });
-    const read = textOf(await client.callTool({ name: 'settings_read', arguments: {} }));
-    expect(read).not.toContain('sandbox');
-    expect(read).toContain('"Weather" (frame f-0000abcd) from api.example.com');
-    const frame = await client.callTool({
-      name: 'allowed_remove',
-      arguments: { frame: 'f-0000abcd', host: 'api.example.com' },
-    });
-    expect(frame.isError).toBeFalsy();
-    expect(owner.frameReads.items()).toEqual([]);
-    const missing = await client.callTool({
-      name: 'allowed_remove',
-      arguments: { frame: 'f-0000abcd', host: 'api.example.com' },
-    });
-    expect(missing.isError).toBe(true);
   });
 
   it('reads and picks the effort, and refuses one the model does not take', async () => {
@@ -212,34 +191,6 @@ describe("Meow's own setup as tools", () => {
     await answerCard(s, 2, 'allow');
     expect((await allowed).isError).toBeFalsy();
     expect(owner.permissionMode()).toBe('bypassPermissions');
-  });
-
-  it('turns dictation off without a card or a screen', async () => {
-    const { s, client, owner } = await started();
-    const changed = await client.callTool({
-      name: 'setting_set',
-      arguments: { setting: { key: 'dictation', value: false } },
-    });
-    expect(changed.isError).toBeFalsy();
-    expect(owner.dictation()).toBe(false);
-    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(0);
-  });
-
-  it('changes the dictation key to modifiers only, right Option until then', async () => {
-    const { client, owner } = await started();
-    expect(owner.dictationKey()).toEqual(['AltRight']);
-    const letter = await client.callTool({
-      name: 'setting_set',
-      arguments: { setting: { key: 'dictation_key', value: ['ControlLeft', 'KeyD'] } },
-    });
-    expect(letter.isError).toBe(true);
-    expect(owner.dictationKey()).toEqual(['AltRight']);
-    const changed = await client.callTool({
-      name: 'setting_set',
-      arguments: { setting: { key: 'dictation_key', value: ['ControlLeft', 'AltLeft'] } },
-    });
-    expect(changed.isError).toBeFalsy();
-    expect(owner.dictationKey()).toEqual(['ControlLeft', 'AltLeft']);
   });
 
   it('takes the API key on a hidden field of the card and keeps it only in the Keychain', async () => {

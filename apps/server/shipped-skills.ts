@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { ROOT } from './bundled.ts';
 import { type Skill, skillFile } from './extensions.ts';
 
-export const SHIPPED_SKILL_NAMES: readonly string[] = ['meow-screen', 'meow-mac', 'meow-memory', 'meow-settings'];
+export const SHIPPED_SKILL_NAMES: readonly string[] = ['meow-screen', 'meow-memory', 'meow-settings'];
 
 const SKILLS_DIR = join(ROOT, '.agents', 'skills');
 

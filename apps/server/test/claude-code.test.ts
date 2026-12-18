@@ -23,7 +23,6 @@ import {
   claudeEnv,
   type ClaudeSetup,
   skillsFolder,
-  tracingEnv,
 } from '../claude-code/harness.ts';
 import { blockedMessage, permissionQuestion, permissionRequest } from '../claude-code/questions.ts';
 import { NOT_REACHABLE, ROLES } from '../control/control.ts';
@@ -31,10 +30,9 @@ import { SEND } from '../elicitation.ts';
 import type { ModelChoice } from '../events.ts';
 import type { Extensions, McpServerEntry } from '../extensions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
-import { traceIdOf, type Traces } from '../telemetry.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
 import { en, ja } from '../words/index.ts';
-import { clientHeaders, collector, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 const placeholder = (name: string) => `\${${name}}`;
 
@@ -205,8 +203,6 @@ function start(
     control?: ClaudeCodeOptions['control'];
     signIn?: ClaudeCodeOptions['signIn'];
     openUrl?: (url: string) => Promise<boolean>;
-    traces?: Traces;
-    now?: () => number;
     catalog?: unknown[];
     runMode?: PermissionMode;
   } = {},
@@ -228,7 +224,7 @@ function start(
       efforts: (model) => harness.efforts(model),
       forget: (conversationId) => harness.forget(conversationId),
     },
-    { actionTimeoutMs: options.actionTimeoutMs, ...(options.traces ? { traces: options.traces } : {}) },
+    { actionTimeoutMs: options.actionTimeoutMs },
   );
   harness = new ClaudeCodeHarness({
     claudeBin: '/app/claude',
@@ -246,7 +242,6 @@ function start(
     ...(options.control ? { control: options.control } : {}),
     ...(options.signIn ? { signIn: options.signIn } : {}),
     ...(options.openUrl ? { openUrl: options.openUrl } : {}),
-    ...(options.now ? { now: options.now } : {}),
     ...(options.extensions
       ? { extensions: { extensions: () => structuredClone(options.extensions as Extensions) } }
       : {}),
@@ -365,7 +360,6 @@ describe('Claude Code through the Agent SDK', () => {
       'PostToolUseFailure',
       'PreToolUse',
       'SessionStart',
-      'Stop',
       'UserPromptSubmit',
     ]);
 
@@ -469,139 +463,21 @@ describe('Claude Code through the Agent SDK', () => {
     ]);
   });
 
-  it('traces the turn inside Claude Code while a collector is set, with numbers and names only', async () => {
-    const { traces, spans } = collector();
-    let clock = 0;
-    const s = start({ traces, now: () => clock });
-    const { claude, turnId } = await sent(s, '天気は', 'k1');
-    const env = claude.env();
-    expect(env.CLAUDE_CODE_EMIT_STARTUP_TIMING).toBe('1');
-    expect(env.CLAUDE_CODE_ENABLE_TELEMETRY).toBe('1');
-    expect(env.CLAUDE_CODE_ENHANCED_TELEMETRY_BETA).toBe('1');
-    expect(env.OTEL_TRACES_EXPORTER).toBe('otlp');
-    expect(env.OTEL_RESOURCE_ATTRIBUTES).toBe('meow.conversation.id=c1');
-    claude.init();
-    const event = async (e: Record<string, unknown>) => {
-      claude.emit({ type: 'stream_event', event: e, parent_tool_use_id: null });
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    };
-    clock = 800;
-    await event({
-      type: 'message_start',
-      message: {
-        model: 'claude-opus-5-5',
-        usage: { cache_read_input_tokens: 30_000, cache_creation_input_tokens: 500, input_tokens: 20 },
-      },
-    });
-    await event({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } });
-    clock = 2_000;
-    await event({ type: 'content_block_stop', index: 0 });
-    await claude.hook('PreToolUse', {
-      tool_name: 'Read',
-      tool_input: {},
-      tool_use_id: 'u1',
-      effort: { level: 'high' },
-    });
-    clock = 2_600;
-    await claude.hook('PostToolUse', { tool_name: 'Read', tool_input: {}, tool_use_id: 'u1', tool_response: {} });
-    await event({ type: 'message_start', message: { model: 'claude-opus-5-5', usage: {} } });
-    clock = 3_000;
-    await event({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '晴れです。' } });
-    claude.done({ ttft_ms: 780, time_to_request_ms: 120, time_to_request_phases_ms: { input_hooks: 90, other: 5 } });
-    const root = await waitFor(() => spans().find((span) => span.name === 'meow.turn'));
-    expect(root.traceId).toBe(traceIdOf(turnId));
-    expect(root.attributes).toMatchObject({
-      'meow.conversation.id': 'c1',
-      'meow.harness': 'claude-code',
-      'meow.turn.end': 'completed',
-      'meow.model.first_token_ms': 780,
-      'meow.model.thought_ms': 1200,
-      'meow.model.requests_before_words': 2,
-      'meow.steps_before_words': ['Read'],
-      'meow.slowest_step.name': 'Read',
-      'meow.slowest_step.ms': 600,
-      'gen_ai.usage.cache_read_input_tokens': 30_000,
-      'gen_ai.usage.cache_creation_input_tokens': 500,
-      'gen_ai.usage.input_tokens': 20,
-      'gen_ai.request.model': 'claude-opus-5-5',
-      'meow.model.effort': 'high',
-    });
-    expect(root.attributes['session.id']).toBe(claude.sessionId);
-    expect(spans().find((span) => span.name === 'claude_code.prepare')?.attributes).toEqual({
-      'claude_code.prepare.input_hooks_ms': 90,
-    });
-    expect(JSON.stringify(spans())).not.toContain('晴れ');
-    expect(JSON.stringify(spans())).not.toContain('天気');
-  });
-
-  it('asks Claude Code for its timing but no telemetry while no collector is set', async () => {
+  it("gives Claude Code no telemetry, and none of the owner's OpenTelemetry settings", async () => {
     const s = start();
     const { claude } = await turn(s, 'hi', 'k1');
-    expect(claude.env().CLAUDE_CODE_EMIT_STARTUP_TIMING).toBe('1');
     expect(claude.env().CLAUDE_CODE_ENABLE_TELEMETRY).toBeUndefined();
     expect(claude.env().CLAUDE_CODE_ENHANCED_TELEMETRY_BETA).toBeUndefined();
-    expect(Object.keys(claude.env()).filter((key) => key.startsWith('OTEL_'))).toEqual([]);
-  });
-
-  it('never gives Claude Code the collector, its key or the switches that put what was said in telemetry', () => {
     const before = { ...process.env };
     process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'https://collector.example';
     process.env.OTEL_EXPORTER_OTLP_HEADERS = 'authorization=Bearer%20test-only';
-    process.env.OTEL_EXPORTER_OTLP_TRACES_HEADERS = 'x-test=1';
     process.env.OTEL_LOG_USER_PROMPTS = '1';
-    process.env.OTEL_LOG_TOOL_DETAILS = '1';
     try {
       const env = claudeEnv(new Set(['X']), true);
       expect(Object.keys(env).filter((key) => key.startsWith('OTEL_'))).toEqual([]);
     } finally {
       process.env = before;
     }
-    expect(
-      tracingEnv(
-        'c 1',
-        { url: 'http://127.0.0.1:8790/mcp', token: 'mcp token' },
-        { OTEL_RESOURCE_ATTRIBUTES: 'team=me', OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf' },
-      ),
-    ).toEqual({
-      CLAUDE_CODE_EMIT_STARTUP_TIMING: '1',
-      CLAUDE_CODE_ENABLE_TELEMETRY: '1',
-      CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1',
-      OTEL_TRACES_EXPORTER: 'otlp',
-      OTEL_METRICS_EXPORTER: 'none',
-      OTEL_LOGS_EXPORTER: 'none',
-      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'http://127.0.0.1:8790/otel/v1/traces',
-      OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: 'http/json',
-      OTEL_EXPORTER_OTLP_TRACES_HEADERS: 'x-meow-token=mcp%20token',
-      OTEL_RESOURCE_ATTRIBUTES: 'team=me,meow.conversation.id=c%201',
-    });
-  });
-
-  it("sends Claude Code's own traces on to the collector only with a live session's MCP token", async () => {
-    const { traces, sent: exported } = collector();
-    const s = start({ traces });
-    const { claude } = await sent(s, '天気は', 'k1');
-    const env = claude.env();
-    const token = decodeURIComponent(env.OTEL_EXPORTER_OTLP_TRACES_HEADERS?.split('=')[1] ?? '');
-    const path = new URL(env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT ?? '').pathname;
-    const body = JSON.stringify({ resourceSpans: [{ scopeSpans: [] }] });
-    const post = (headers: Record<string, string>, payload = body) =>
-      s.app.request(path, {
-        method: 'POST',
-        headers: { Host: '127.0.0.1:8790', 'Content-Type': 'application/json', ...headers },
-        body: payload,
-      });
-    expect((await post({})).status).toBe(401);
-    expect((await post({ 'x-meow-token': 'not-a-session' })).status).toBe(401);
-    expect((await post({ 'x-meow-token': token }, '{"spans":[]}')).status).toBe(400);
-    const before = exported.length;
-    expect((await post({ 'x-meow-token': token })).status).toBe(200);
-    await Promise.resolve();
-    expect(exported.length).toBe(before + 1);
-    expect(exported.at(-1)).toMatchObject({
-      url: 'http://collector.test/v1/traces',
-      headers: { Authorization: 'Basic x' },
-      body,
-    });
   });
 
   it('starts Claude Code ahead of the words when the panel asks, and the next message goes to it', async () => {
@@ -618,15 +494,6 @@ describe('Claude Code through the Agent SDK', () => {
     await turn(s, 'hi', 'k1');
     expect(s.claudes).toHaveLength(1);
     expect(eventsOf(s.store, 'c1').some((e) => e.type === 'notice')).toBe(false);
-    const timing = (body: unknown) =>
-      s.app.request('/conversations/c1/timings', {
-        method: 'POST',
-        headers: clientHeaders(),
-        body: JSON.stringify(body),
-      });
-    expect((await timing({ turnId: 't1', sent: 10, firstWords: 900 })).status).toBe(204);
-    expect((await timing({ turnId: 't1', firstSound: 900 })).status).toBe(400);
-    expect((await timing({ turnId: 't1', said: 'hello' })).status).toBe(400);
   });
 
   it('tells Claude Code with each message the language the owner picked', async () => {
@@ -967,13 +834,6 @@ describe('what the owner adds', () => {
       allowed: ['search'],
     });
     extensions.mcpServers.push({
-      name: 'team',
-      type: 'http',
-      url: 'https://team.example/mcp',
-      secretHeaders: ['Authorization'],
-      secretsAt: 1,
-    });
-    extensions.mcpServers.push({
       name: 'kept',
       type: 'http',
       url: 'https://kept.example/mcp',
@@ -996,7 +856,7 @@ describe('what the owner adds', () => {
     expect(again.options.resume).toBe(claude.sessionId);
     expect(again.options.plugins).toEqual([{ type: 'local', path: '/plugins/mine' }]);
     const mcp = again.mcp();
-    expect(Object.keys(mcp.mcpServers).sort()).toEqual([...ROLES, 'kept', 'local', 'notion', 'team'].sort());
+    expect(Object.keys(mcp.mcpServers).sort()).toEqual([...ROLES, 'kept', 'local', 'notion'].sort());
     const kept = mcp.mcpServers.kept as { headers: unknown; headersHelper: string };
     expect(kept.headers).toEqual({ 'X-Team': 'team-42' });
     expect(kept.headersHelper).toMatch(/^'.+\/mcp-run\/kept\.sh'$/);
@@ -1008,12 +868,6 @@ describe('what the owner adds', () => {
       `exec 'npx' 'local-mcp' '--key='"${placeholder('KEPT_API_KEY')}"`,
     );
     expect(again.env().KEPT_API_KEY).toBeUndefined();
-    expect(mcp.mcpServers.team).toEqual({
-      type: 'http',
-      url: 'https://team.example/mcp',
-      headers: {},
-      headersHelper: '/usr/bin/security find-generic-password -s jarvish.mcp-headers -a team -w',
-    });
     expect(mcp.mcpServers.notion?.allowed).toBeUndefined();
     expect(mcp.mcpServers.notion?.headers).toEqual({ Authorization: `Bearer ${placeholder('NOTION_API_KEY')}` });
     expect((again.settings().permissions as { allow: string[] }).allow).toEqual(ROLES.map((role) => `mcp__${role}`));
@@ -1153,13 +1007,10 @@ describe('what the panel shows', () => {
     const { claude, turnId } = await sent(s, 'go', 'k1');
     await claude.hook('PreToolUse', { tool_name: 'WebSearch', tool_input: { query: '東京 天気' } });
     await claude.hook('PreToolUse', { tool_name: 'mcp__screen__frame_add', tool_input: {} });
-    await claude.hook('PreToolUse', {
-      tool_name: 'mcp__mac__browser_navigate',
-      tool_input: { url: 'https://example.com/a?b=c' },
-    });
+    await claude.hook('PreToolUse', { tool_name: 'mcp__mac__list_windows', tool_input: {} });
     expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'tool')).toEqual([
       { type: 'tool', turnId, phase: 'start', name: 'WebSearch', label: '「東京 天気」を検索' },
-      { type: 'tool', turnId, phase: 'start', name: 'mcp__mac__browser_navigate', label: 'example.com を開く' },
+      { type: 'tool', turnId, phase: 'start', name: 'mcp__mac__list_windows', label: 'Mac の画面を読む' },
     ]);
   });
 
@@ -1250,7 +1101,7 @@ describe('what the panel shows', () => {
         { id: 'skills', name: 'Skills', tokens: 0, kind: 'used', color: 'x' },
       ],
       mcpTools: [
-        { name: 'conversation_react', serverName: 'meow', tokens: 800 },
+        { name: 'conversation_clear', serverName: 'meow', tokens: 800 },
         { name: 'frame_add', serverName: 'meow', tokens: 1_200 },
         { name: 'later', serverName: 'other', tokens: 500, isLoaded: false },
       ],

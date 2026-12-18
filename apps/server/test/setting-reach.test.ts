@@ -25,7 +25,6 @@ import {
   eventsOf,
   fakeDriver,
   FakeHarness,
-  fakeLegacyHeaderSecrets,
   type RoleClients,
   type Setup,
   setup,
@@ -92,7 +91,6 @@ async function everything(name: 'claude-code' | 'pi' = 'claude-code') {
   harness.onSend = (context, turnId) => context.emit({ type: 'turn-end', turnId, reason: 'completed' });
   current = setup(harness, {
     works: true,
-    inbox: true,
     always: (dir) => new Always({ dataDir: dir, servers: () => [] }),
     memory: (dir, store) => {
       const memory = new Memory(join(dir, 'memory'), { git: false });
@@ -128,21 +126,12 @@ async function everything(name: 'claude-code' | 'pi' = 'claude-code') {
       start: async () => ({ state: 'signed-in' }),
       code: () => true,
     },
-    legacyHeaderSecrets: fakeLegacyHeaderSecrets().legacy,
     control: {
       driver: fakeDriver(),
-      openUrl: async () => ({ ok: true, data: null }),
-      quitApp: async () => ({ ok: true, data: null }),
       ownPids: [],
       policy: {
         look: 'allow',
-        open: 'allow',
-        visit: 'ask',
-        arrange: 'allow',
-        operate: 'ask',
-        quit: 'ask',
         panel: 'allow',
-        rewrite: 'allow',
       },
     },
   });
@@ -267,7 +256,6 @@ describe('what Meow can reach of what the owner can change', () => {
       soul: 'Speak plainly.',
       carried_plugins: ['formatter@tools'],
       always_load: [{ server: 'notes', uri: 'notes:///me.md' }],
-      commands: [{ id: 'send', name: 'Send', description: '', on: false, action: { kind: 'send', key: 'return' } }],
     };
     const values = async () =>
       (await (await s.app.request('/settings', { headers: clientHeaders() })).json()) as object;

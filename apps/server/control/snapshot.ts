@@ -2,7 +2,7 @@ import { APP_ID, APP_NAME } from '@meow/shared/desktop.ts';
 import { MAX_IMAGE_BASE64 } from '@meow/shared/images.ts';
 import { z } from 'zod';
 
-import type { Selection } from '../field.ts';
+import type { Selection } from '../selection.ts';
 import type { Driver, DriverContent } from './cua.ts';
 import type { Decision } from './policy.ts';
 

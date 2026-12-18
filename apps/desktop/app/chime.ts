@@ -18,13 +18,6 @@ export const UNMUTE_NOTES: readonly Note[] = [
 export const MUTE_PEAK = 0.07;
 const MUTE_FADE = 0.18;
 
-export const REACT_NOTES: readonly Note[] = [
-  { hz: 1174.7, level: 1, at: 0 },
-  { hz: 1760, level: 0.18, at: 0 },
-];
-export const REACT_PEAK = 0.07;
-const REACT_FADE = 0.22;
-
 const ATTACK = 0.012;
 
 let context: AudioContext | null = null;
@@ -35,10 +28,6 @@ export function chime(): void {
 
 export function muteTone(muted: boolean): void {
   play(muted ? MUTE_NOTES : UNMUTE_NOTES, MUTE_PEAK, MUTE_FADE);
-}
-
-export function reactTone(): void {
-  play(REACT_NOTES, REACT_PEAK, REACT_FADE);
 }
 
 function play(notes: readonly Note[], peak: number, fade: number): void {

@@ -58,14 +58,6 @@ describe('the signal, which says every state by its motion alone', () => {
     expect(signalOf({ ...base, heard: true, orb: 'waiting' })).toBe('waiting');
     expect(signalOf({ ...base, heard: true, connected: false })).toBe('offline');
   });
-
-  it('nods once when Meow answers with a reaction instead of words', () => {
-    expect(signalOf({ ...base, reacted: true })).toBe('reacted');
-    expect(signalOf({ ...base, reacted: true, orb: 'thinking', heard: true })).toBe('reacted');
-    expect(signalOf({ ...base, reacted: true, hearing: true })).toBe('hearing');
-    expect(signalOf({ ...base, reacted: true, orb: 'waiting' })).toBe('waiting');
-    expect(signalOf({ ...base, reacted: true, connected: false })).toBe('offline');
-  });
 });
 
 describe('a click on the closed notch', () => {

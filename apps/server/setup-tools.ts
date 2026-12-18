@@ -6,7 +6,6 @@ import { z } from 'zod';
 import { permissionOptions } from './answers.ts';
 import { APP_ENTRIES, type AppEntry, appSettingLines, type CallApp } from './app-calls.ts';
 import { type AfterForm, STANDING } from './forms.ts';
-import type { FrameRead } from './frame-fetch.ts';
 import {
   type Ledger,
   parseSetting,
@@ -45,7 +44,7 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
     'settings_read',
     {
       title: "Read Meow's own settings",
-      description: "Reads each of Meow's settings with its value and choices, and what is always allowed.",
+      description: "Reads each of Meow's settings with its value and choices.",
       inputSchema: {},
     },
     async () => {
@@ -57,7 +56,6 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
           `Sign-in: ${claude.setup.auth()} (choices: ${METHODS.join(', ')}; an API key is ${stored ? '' : 'not '}kept)`,
         );
       }
-      if (setup) lines.push(readsLine(setup.setup.frameReads.items()));
       return text(lines.join('\n'));
     },
   );
@@ -82,18 +80,6 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
         if (appKey && deps.app) return changeAppSetting(appKey, setting.value, deps.app, deps);
         return failed(`There is no setting "${setting.key}".`);
       },
-    );
-  }
-
-  if (setup) {
-    server.registerTool(
-      'allowed_remove',
-      {
-        title: 'Take a frame read out of what is always allowed',
-        description: 'Takes a frame read out of what is always allowed.',
-        inputSchema: { frame: z.string().describe("The frame's id"), host: z.string() },
-      },
-      async (input) => removeAllowed(setup, input),
     );
   }
 
@@ -162,12 +148,6 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
 
 const APPLIED = 'from the next message (Claude Code restarts and the conversation carries on).';
 
-function readsLine(reads: readonly FrameRead[]): string {
-  return `Frames always allowed to read: ${
-    reads.map((read) => `"${read.title}" (frame ${read.frame}) from ${read.host}`).join(', ') || 'none'
-  }`;
-}
-
 async function changeSetting(
   { key, entry }: { key: SettingKey; entry: SettingEntry<SettingKey> },
   input: unknown,
@@ -217,14 +197,6 @@ async function changeAppSetting(key: AppSettingKey, input: unknown, app: CallApp
   const reply = await app({ method: 'set', setting });
   if (!reply.ok) return failed(`${key} did not change: ${reply.message}`);
   return text(`${key} is ${JSON.stringify(reply.now.values[key])} ${entry.applied}`);
-}
-
-function removeAllowed({ setup }: SetupRouteOptions, input: { frame: string; host: string }) {
-  const reads = setup.frameReads.items();
-  const read = reads.find((each) => each.frame === input.frame && each.host === input.host);
-  if (!read) return failed(`No such frame read is always allowed. ${readsLine(reads)}`);
-  setup.frameReads.remove(read);
-  return text(`"${read.title}" asks again before it reads from ${read.host}.`);
 }
 
 function text(message: string) {

@@ -1,12 +1,3 @@
-import {
-  type CommandProblem,
-  MAX_COMMAND_DESCRIPTION,
-  MAX_COMMAND_NAME,
-  MAX_COMMAND_SNIPPET,
-  MAX_COMMANDS,
-  NO_COMMAND,
-} from '@meow/shared/commands.ts';
-
 import type { Refusal } from '../mcp-oauth.ts';
 
 export const en = {
@@ -15,8 +6,6 @@ export const en = {
   allow: 'Allow',
   deny: "Don't allow",
   alwaysAllow: 'Always allow',
-  frameReadAlways: (title: string, host: string) =>
-    `"Always allow" lets this frame ("${title}") read from ${host} from now on without asking, after a restart too, and whatever it puts in the address reaches ${host}. A frame drawn anew asks again.`,
 
   step: {
     runCommand: (what: string | null) => (what ? `Run a command (${what})` : 'Run a command'),
@@ -28,41 +17,11 @@ export const en = {
     answerServer: (server: string) => `Answer ${server}'s request`,
     callTool: (parts: readonly string[]) =>
       parts.length > 1 ? `Use ${parts.slice(1).join(' ')} of ${parts[0]}` : `Use ${parts[0] ?? ''}`,
-    operateMac: 'Use the Mac',
-    openApp: (app: string) => `Open ${app}`,
-    openUrl: (where: string, url: string) => `Open ${url} in ${where}`,
-    inBrowser: 'the browser',
-    inChrome: 'your Chrome',
-    quitApp: (app: string) => `Quit ${app}`,
-    rewriteField: (app: string) => `Rewrite the text you are writing in ${app}`,
+    readMac: "Read the Mac's screen",
     lookAt: (app: string, title: string | null, image: boolean): string => {
       const window = title ? `"${title}" in ${app}` : `the ${app} window`;
       return image ? `See a picture of ${window}` : `Read ${window}`;
     },
-    act: (action: string, typed: string | null, doing: string) => `${action}${typed ? ` "${typed}"` : ''} (${doing})`,
-    actions: {
-      launch_app: 'Open an app',
-      bring_to_front: 'Bring a window to the front',
-      set_window_frame: 'Move or resize a window',
-      click: 'Click',
-      double_click: 'Double-click',
-      right_click: 'Right-click',
-      type_text: 'Type',
-      set_value: 'Set a value',
-      press_key: 'Press a key',
-      hotkey: 'Press keys',
-      scroll: 'Scroll',
-      drag: 'Drag',
-      invoke_menu: 'Choose a menu item',
-      run_steps: 'Do several steps',
-      browser_prepare: 'Connect to your Chrome',
-      browser_navigate: 'Open a page in your Chrome',
-      browser_click: 'Click on the page',
-      browser_type: 'Type on the page',
-      browser_select: 'Choose on the page',
-      browser_pointer: 'Point on the page',
-      browser_dialog: "Answer the page's dialog",
-    } as Record<string, string>,
     connectServer: (name: string) => `Connect the MCP server "${name}"`,
     changeServer: (name: string) => `Change the MCP server "${name}"`,
     signInServer: (name: string, host: string) => `Sign in to the MCP server "${name}" at ${host} (a browser opens)`,
@@ -76,11 +35,9 @@ export const en = {
     signIn: (method: string) => `Sign Claude Code in with ${method}`,
     removeApiKey: 'Remove the Anthropic API key from the Keychain and go back to the Claude subscription',
     permissionMode: (mode: string) => `Change the permission mode to "${mode}"`,
-    frameFetch: (method: string, host: string) => `Send ${method} to ${host}`,
     rewriteSoul: 'Rewrite SOUL.md',
     alwaysLoad: 'Change what Meow always reads',
     carryPlugins: 'Change which of your Claude Code plugins Meow carries',
-    changeCommands: 'Change the dictation commands',
     moveMemory: (dir: string) => `Keep the memory in ${dir}`,
     startAtLogin: (on: boolean): string => (on ? 'Open Meow when you log in' : 'Stop opening Meow when you log in'),
     debug: (on: boolean | undefined, repo: string | undefined) =>
@@ -139,11 +96,7 @@ export const en = {
     useSkills: 'Use a skill',
     tool: (server: string, tool: string) => `${tool} of ${server}`,
     working: 'Working',
-    open: (what: string) => `Open ${what}`,
-    aPage: 'a page',
-    anApp: 'an app',
-    mac: 'Use the Mac',
-    browser: 'Use the browser',
+    mac: "Read the Mac's screen",
     frame: 'Check the frame',
     vocabulary: 'Tidy the vocabulary',
     settings: 'Open the settings window',
@@ -186,9 +139,9 @@ export const en = {
     modelLimit: "You've reached the model's usage limit. Please talk to Meow again later.",
     modelError: "Something went wrong on the model's side. Please talk to Meow again.",
     accessibility:
-      'To use the Mac, Meow needs the Accessibility permission. Turn Meow on in System Settings > Privacy & Security > Accessibility.',
+      "To read the Mac's screen, Meow needs the Accessibility permission. Turn Meow on in System Settings > Privacy & Security > Accessibility.",
     toolBroken: (why: string) =>
-      `Meow's tool for operating the Mac (Cua Driver) didn't run: ${why}. Run bun run sidecars in the jarvish folder, or reinstall Meow, then restart it.`,
+      `Meow's tool for reading the Mac (Cua Driver) didn't run: ${why}. Run bun run sidecars in the jarvish folder, or reinstall Meow, then restart it.`,
     restarted: (build: string | null) => (build ? `Meow was rebuilt and restarted (${build}).` : 'Meow was restarted.'),
     restartedNotPulled: (build: string | null, why: string) =>
       `Meow was rebuilt${build ? ` (${build})` : ''} and restarted without pulling main: ${
@@ -226,9 +179,6 @@ export const en = {
     applied: (done: string) =>
       `${done} It works from your next message (Meow restarts, and the conversation carries on).`,
     headers: (names: readonly string[]) => `Headers: ${names.join(', ')}`,
-    secretHeaders: (names: readonly string[]) => `Headers in the Keychain: ${names.join(', ')}`,
-    secretsLetGo: (names: readonly string[]) =>
-      `\nThe header values kept in the Keychain (${names.join(', ')}) will be let go.`,
     noKeychain: 'Keeping a secret needs the macOS Keychain, so it only works on a Mac.',
     secretNotKept: "The Keychain didn't keep the value, so nothing was saved.",
     secretNotLetGo: "The Keychain didn't let the value go, so the secret is still kept.",
@@ -240,8 +190,6 @@ export const en = {
     noSecret: (name: string) => `There is no secret ${name}.`,
     secretInUse: (name: string, servers: readonly string[]) =>
       `${servers.join(', ')} ${servers.length > 1 ? 'use' : 'uses'} ${name}. Change ${servers.length > 1 ? 'them' : 'it'} first.`,
-    oldHeaders: (server: string) =>
-      `${server} still has header values kept from before secrets. They move into secrets when Meow starts again; name a secret after that.`,
     keptInUrl: (names: readonly string[]) =>
       `A secret kept in Meow (${names.join(', ')}) can't be in url. Put it in a header instead.`,
     passed: (names: readonly string[]) => `Environment variables passed: ${names.join(', ')}`,
@@ -339,25 +287,6 @@ export const en = {
     badList: (max: number) => `List files, or an MCP server's name and a resource URI, up to ${max}.`,
     soulTooLong: (max: number) => `SOUL.md can be up to ${max} characters.`,
     soulNotKept: "SOUL.md couldn't be written.",
-  },
-  commands: {
-    send: { name: 'Send', description: 'Send what is in the field, like pressing its send button' },
-    off: (line: string) => `${line} (off)`,
-    entry: (name: string, target: string) => `${name}: ${target}`,
-    problems: {
-      'too-many': `Up to ${MAX_COMMANDS} commands.`,
-      'missing-send': 'The built-in Send command stays in the list, and it is the only one that sends.',
-      'duplicate-id': 'Two commands have the same id.',
-      'duplicate-name': 'Two commands have the same name.',
-      'bad-id': 'An id is letters, digits, - and _, up to 64.',
-      'reserved-id': `An id cannot be "${NO_COMMAND}", which stands for no command.`,
-      'bad-name': `A name is one line, 1 to ${MAX_COMMAND_NAME} characters.`,
-      'bad-description': `A description is up to ${MAX_COMMAND_DESCRIPTION} characters.`,
-      'bad-url': 'A web address starts with http:// or https://.',
-      'bad-app': "Write the app's name as in Applications, or its bundle id, on one line.",
-      'bad-snippet': `Text to type is one line, up to ${MAX_COMMAND_SNIPPET} characters.`,
-      'bad-list': 'Each command has a name, a description, on or off, and what it does.',
-    } as Record<CommandProblem, string>,
   },
   memoryWork: {
     importing: (origin: string) => `Bring ${origin} into memory`,

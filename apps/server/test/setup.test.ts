@@ -105,57 +105,8 @@ describe('the setup routes', () => {
       harness: 'claude-code',
       auth: 'subscription',
       permissionMode: 'auto',
-      frameReads: [],
       apiKey: { available: true, stored: false },
     });
-  });
-
-  it('lists the frame reads always allowed, and takes each back', async () => {
-    const { s, setup: made } = start();
-    made().frameReads.add({
-      frame: 'f-0000abcd',
-      title: 'Pull requests',
-      host: 'api.github.com',
-    });
-    expect(await (await request(s, '/setup')).json()).toMatchObject({
-      frameReads: [{ frame: 'f-0000abcd', title: 'Pull requests', host: 'api.github.com' }],
-    });
-    const removeRead = (read: unknown) =>
-      request(s, '/setup/frame-reads', { method: 'DELETE', body: JSON.stringify(read) });
-    expect((await removeRead({ frame: 'f-0000ffff', title: 'Pull requests', host: 'api.github.com' })).status).toBe(
-      404,
-    );
-    expect(
-      await (await removeRead({ frame: 'f-0000abcd', title: 'Pull requests', host: 'api.github.com' })).json(),
-    ).toMatchObject({
-      frameReads: [],
-    });
-    expect(made().frameReads.items()).toEqual([]);
-  });
-
-  it('keeps dictation on until the owner turns it off', async () => {
-    const { s, setup: made } = start();
-    expect(made().dictation()).toBe(true);
-    const off = await request(s, '/settings/dictation', { method: 'PUT', body: JSON.stringify({ value: false }) });
-    expect(await off.json()).toEqual({ value: false });
-    expect(made().dictation()).toBe(false);
-    expect(await (await request(s, '/settings')).json()).toMatchObject({ dictation: false });
-  });
-
-  it('judges voice commands with Jev until the owner picks another model', async () => {
-    const { s, setup: made } = start();
-    expect(await (await request(s, '/settings')).json()).toMatchObject({ command_model: 'jev' });
-    const picked = await request(s, '/settings/command_model', {
-      method: 'PUT',
-      body: JSON.stringify({ value: 'jev' }),
-    });
-    expect(await picked.json()).toEqual({ value: 'jev' });
-    const unknown = await request(s, '/settings/command_model', {
-      method: 'PUT',
-      body: JSON.stringify({ value: 'gpt' }),
-    });
-    expect(unknown.status).toBe(400);
-    expect(made().commandModel()).toBe('jev');
   });
 
   it('takes no memory pick: Meow’s memory is its plugin, picked with the plugins', async () => {

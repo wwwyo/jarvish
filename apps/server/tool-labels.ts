@@ -1,7 +1,7 @@
 import { connectorName, MAC_MCP, roleTool } from './control/control.ts';
 import type { Words } from './words/index.ts';
 
-const DRAWS = new Set(['mcp__screen__frame_add', 'mcp__conversation__conversation_react']);
+const DRAWS = new Set(['mcp__screen__frame_add']);
 
 export function drawsOnPanel(name: string): boolean {
   return DRAWS.has(name);
@@ -52,19 +52,11 @@ export function toolLabel(name: string, input: unknown, w: Words): string {
       return or(field('skill') || field('command'), l.useSkill, l.useSkills);
   }
   const own = roleTool(name);
-  if (own?.role === MAC_MCP) return macLabel(own.tool, raw, w);
+  if (own?.role === MAC_MCP) return l.mac;
   if (own) return meowLabel(own.tool, raw, w);
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
   if (mcp) return l.tool(connectorName(mcp[1] as string), mcp[2] as string);
   return name || l.working;
-}
-
-function macLabel(tool: string, raw: (key: string) => string, w: Words): string {
-  const l = w.label;
-  if (tool === 'open_url' || tool === 'browser_navigate') return l.open(hostOf(raw('url')) || l.aPage);
-  if (tool === 'launch_app') return l.open(raw('name') ? clip(raw('name')) : l.anApp);
-  if (tool.startsWith('browser_')) return l.browser;
-  return l.mac;
 }
 
 function meowLabel(tool: string, raw: (key: string) => string, w: Words): string {

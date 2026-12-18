@@ -1,29 +1,13 @@
 import { Tabs, TabsList, TabsPanel, TabsTab, TabsTabIcon } from '@ui-sdk/react/tabs';
-import {
-  Bot,
-  Brain,
-  Command,
-  Ear,
-  Gavel,
-  KeyRound,
-  ListChecks,
-  type LucideIcon,
-  Plug,
-  SlidersHorizontal,
-  SpellCheck,
-  Wrench,
-} from 'lucide-react';
+import { Bot, Brain, Ear, KeyRound, type LucideIcon, Plug, SlidersHorizontal, SpellCheck, Wrench } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Messages, useMessages } from './i18n/index.ts';
 import { takeAskedSection } from './settings-open.ts';
 import { AgentSection } from './SettingsAgent.tsx';
-import { AllowedSection } from './SettingsAllowed.tsx';
-import { CommandsSection } from './SettingsCommands.tsx';
 import { ConnectorsSection } from './SettingsConnectors.tsx';
 import { DebugSection } from './SettingsDebug.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
-import { JudgeSection } from './SettingsJudge.tsx';
 import { MemorySection } from './SettingsMemory.tsx';
 import { SecretsSection } from './SettingsSecrets.tsx';
 import { VocabularySection } from './SettingsVocabulary.tsx';
@@ -52,12 +36,6 @@ const SECTIONS: Section[] = [
     render: ({ connection }, shown) => <AgentSection connection={connection} shown={shown} />,
   },
   {
-    id: 'allowed',
-    icon: ListChecks,
-    title: 'allowedTitle',
-    render: ({ connection }, shown) => <AllowedSection connection={connection} shown={shown} />,
-  },
-  {
     id: 'memory',
     icon: Brain,
     title: 'memoryTitle',
@@ -67,19 +45,7 @@ const SECTIONS: Section[] = [
     id: 'hearing',
     icon: Ear,
     title: 'hearingTitle',
-    render: ({ connection }, shown) => <HearingSection connection={connection} shown={shown} />,
-  },
-  {
-    id: 'commands',
-    icon: Command,
-    title: 'commandsTitle',
-    render: ({ connection }, shown) => <CommandsSection connection={connection} shown={shown} />,
-  },
-  {
-    id: 'judge',
-    icon: Gavel,
-    title: 'judgeTitle',
-    render: ({ connection, client }, shown) => <JudgeSection connection={connection} client={client} shown={shown} />,
+    render: () => <HearingSection />,
   },
   {
     id: 'vocabulary',

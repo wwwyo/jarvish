@@ -4,7 +4,7 @@ import type { DriverTools } from '../control/cua.ts';
 import { DEFAULT_POLICY } from '../control/policy.ts';
 import { DebugSettings } from '../debug.ts';
 import { BASE_INSTRUCTIONS } from '../instructions.ts';
-import { MUTE_TOOL, REACTED } from '../mcp.ts';
+import { MUTE_TOOL } from '../mcp.ts';
 import { roleInstructions } from '../server-instructions.ts';
 import { MAX_WORDS } from '../vocabulary.ts';
 const DESCRIPTION_MAX = 100;
@@ -69,7 +69,6 @@ describe("Meow's own MCP servers", () => {
     expect(names).toEqual([
       'conversation_clear',
       'conversation_compact',
-      'conversation_react',
       'extensions_list',
       'frame_add',
       'mcp_server_remove',
@@ -97,31 +96,23 @@ describe("Meow's own MCP servers", () => {
   it('tells the model what its tools are and which skill says how to use them, and leaves out the Mac when it has no Mac tools', async () => {
     const { client } = await started();
     const instructions = client.instructions();
-    for (const word of ['frame_add', 'conversation_react', 'vocabulary_set', 'extensions_list']) {
+    for (const word of ['frame_add', 'conversation_clear', 'vocabulary_set', 'extensions_list']) {
       expect(instructions).toContain(word);
     }
     expect(instructions).toContain('meow-screen');
     expect(instructions).toContain('meow-settings');
-    expect(instructions).not.toContain('meow-mac');
-    expect(roleInstructions('mac', { control: true, memory: false })).toContain('meow-mac');
+    expect(instructions).not.toContain('screen_look');
+    expect(roleInstructions('mac', { control: true, memory: false })).toContain('screen_look');
   });
 
   it('keeps every tool and argument description to a phrase: how to use them is in the skills', async () => {
     const { client } = await started({
       control: {
         driver: fakeDriver(),
-        openUrl: async () => ({ ok: true, data: null }),
-        quitApp: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: {
           look: 'allow',
-          open: 'allow',
-          visit: 'ask',
-          arrange: 'allow',
-          operate: 'ask',
-          quit: 'ask',
           panel: 'allow',
-          rewrite: 'allow',
         },
       },
       debug: (dir, store, conversations) => {
@@ -130,10 +121,9 @@ describe("Meow's own MCP servers", () => {
         return { settings, dataDir: dir };
       },
       works: true,
-      inbox: true,
     });
     const { tools } = await client.listTools();
-    expect(tools.some((tool) => tool.name === 'run_steps')).toBe(true);
+    expect(tools.some((tool) => tool.name === 'get_window_state')).toBe(true);
     expect(tools.some((tool) => tool.name === 'work_list')).toBe(true);
     expect(tools.some((tool) => tool.name === 'debug_restart')).toBe(true);
     for (const tool of tools) {
@@ -153,37 +143,15 @@ describe("Meow's own MCP servers", () => {
     const { client } = await started({
       control: {
         driver: { ...fakeDriver(), tools: () => starting },
-        openUrl: async () => ({ ok: true, data: null }),
-        quitApp: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: DEFAULT_POLICY,
       },
     });
-    const reacted = await client.callTool({ name: 'conversation_react', arguments: { emoji: '🙏' } });
-    expect(textOf(reacted)).toBe(REACTED);
+    const muted = await client.callTool({ name: 'microphone_mute', arguments: {} });
+    expect(textOf(muted)).toContain('Could not mute');
     const list = client.listTools();
     listed({ ok: true, tools: CUA_TOOLS });
-    expect((await list).tools.some((tool) => tool.name === 'click')).toBe(true);
-  });
-
-  it('puts a reaction on the words of the turn in progress, in place of an answer in words', async () => {
-    const { s, client } = await started();
-    const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
-    const result = await client.callTool({ name: 'conversation_react', arguments: { emoji: '🙏' } });
-    expect(textOf(result)).toBe(REACTED);
-    expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'reaction', turnId, emoji: '🙏' });
-    await client.callTool({ name: 'conversation_react', arguments: {} });
-    expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'reaction', turnId, emoji: '👍' });
-  });
-
-  it('lets go of the words written after a reaction, so nothing is shown', async () => {
-    const { s, context, client } = await started();
-    const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
-    await client.callTool({ name: 'conversation_react', arguments: { emoji: '🙏' } });
-    context.emit({ type: 'text-delta', turnId, text: 'どういたしまして' });
-    context.emit({ type: 'turn-end', turnId, reason: 'completed' });
-    await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'turn-end'));
-    expect(JSON.stringify(eventsOf(s.store, 'c1'))).not.toContain('どういたしまして');
+    expect((await list).tools.some((tool) => tool.name === 'get_window_state')).toBe(true);
   });
 
   it('shows a frame only after words about it, so the sentence comes first', async () => {
@@ -211,24 +179,6 @@ describe("Meow's own MCP servers", () => {
     expect((await client.callTool({ name: 'frame_add', arguments: frame })).isError).toBe(true);
     context.emit({ type: 'text-delta', turnId: turn, text: 'どうしますか？' });
     expect((await client.callTool({ name: 'frame_add', arguments: frame })).isError).toBeFalsy();
-  });
-
-  it('takes one emoji only, and refuses a reaction with no turn to put it on', async () => {
-    const { s, harness, context, client } = await started();
-    for (const emoji of ['ok', '👍👍', '']) {
-      const result = await client.callTool({ name: 'conversation_react', arguments: { emoji } });
-      if (emoji === '') continue;
-      expect((result as { isError?: boolean }).isError).toBe(true);
-    }
-    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'reaction')).toEqual([
-      { type: 'reaction', turnId: (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId, emoji: '👍' },
-    ]);
-    const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
-    context.emit({ type: 'turn-end', turnId, reason: 'completed' });
-    harness.onSend = null;
-    const late = await client.callTool({ name: 'conversation_react', arguments: { emoji: '👍' } });
-    expect((late as { isError?: boolean }).isError).toBe(true);
-    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'reaction')).toHaveLength(1);
   });
 
   it('asks the panel listening to mute once this reply ends, never stored, and says so when none listens', async () => {
@@ -459,73 +409,17 @@ describe("Meow's own MCP servers", () => {
     expect(read.status).toBe(404);
   });
 
-  it('keeps the hosts a frame may fetch from, and fetches only for a frame it showed', async () => {
-    const { s, client } = await started();
-    await client.callTool({
-      name: 'frame_add',
-      arguments: { title: 'Cloudflare', html: '<button>Reload</button>', hosts: ['api.cloudflare.com'] },
-    });
-    const id = frameIdOf(s);
-    expect(s.frames.get('c1', id)?.hosts).toEqual(['api.cloudflare.com']);
-    const fetchAt = (frameId: string, url: string) =>
-      s.app.request(`/conversations/c1/frames/${frameId}/fetch`, {
-        method: 'POST',
-        headers: { ...clientHeaders(), 'content-type': 'application/json' },
-        body: JSON.stringify({ url, method: 'GET', headers: {} }),
-      });
-    expect((await fetchAt('f-00000000', 'https://api.cloudflare.com/x')).status).toBe(404);
-    expect(await (await fetchAt(id, 'https://example.com/x')).json()).toMatchObject({ ok: false });
-  });
-
-  it('asks about a frame’s fetch on a card of its own, after the turn has ended', async () => {
-    const { s, client, context } = await started();
-    await client.callTool({
-      name: 'frame_add',
-      arguments: { title: 'API', html: '<p>x</p>', hosts: ['api.example.com'] },
-    });
-    const id = frameIdOf(s);
-    const turn = eventsOf(s.store, 'c1').find((event) => 'turnId' in event && typeof event.turnId === 'string');
-    if (!turn || !('turnId' in turn) || typeof turn.turnId !== 'string') throw new Error('no turn');
-    context.emit({ type: 'turn-end', turnId: turn.turnId, reason: 'completed' });
-    await waitFor(() => eventsOf(s.store, 'c1').some((event) => event.type === 'turn-end'));
-    const fetched = s.app.request(`/conversations/c1/frames/${id}/fetch`, {
-      method: 'POST',
-      headers: { ...clientHeaders(), 'content-type': 'application/json' },
-      body: JSON.stringify({ url: 'https://api.example.com/graphql', method: 'POST', headers: {}, body: '{}' }),
-    });
-    const asked = await waitFor(() =>
-      eventsOf(s.store, 'c1').find((event) => event.type === 'action' && event.turnId === null),
-    );
-    if (asked.type !== 'action') throw new Error('not an action');
-    expect(asked.question).not.toMatch(/図|frame/);
-    const answered = await s.app.request(`/conversations/c1/answers/${asked.actionId}`, {
-      method: 'POST',
-      headers: clientHeaders(),
-      body: JSON.stringify({ choice: 'deny' }),
-    });
-    expect(answered.status).toBe(204);
-    expect(await (await fetched).json()).toMatchObject({ ok: false });
-  });
-
-  it("asks on the conversation's card before operating the Mac, and acts once the owner allows", async () => {
+  it("asks on the conversation's card before reading the Mac where the policy says ask, and reads once allowed", async () => {
     const harness = new FakeHarness();
     harness.onSend = () => {};
     const driver = fakeDriver();
     current = setup(harness, {
       control: {
         driver,
-        openUrl: async () => ({ ok: true, data: null }),
-        quitApp: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: {
-          look: 'allow',
-          open: 'allow',
-          visit: 'ask',
-          arrange: 'allow',
-          operate: 'ask',
-          quit: 'ask',
+          look: 'ask',
           panel: 'allow',
-          rewrite: 'allow',
         },
       },
     });
@@ -540,17 +434,14 @@ describe("Meow's own MCP servers", () => {
     const connected = await connect(s, context.mcp.token);
     const client = throughControl(connected, s.meowControl, context);
     const names = (await connected.listTools()).tools.map((tool) => tool.name);
-    expect(names).toEqual(
-      expect.arrayContaining(['open_url', 'launch_app', 'set_window_frame', 'browser_click', 'app_quit']),
-    );
+    expect(names).toEqual(expect.arrayContaining(['list_windows', 'get_window_state']));
+    expect(names).not.toContain('click');
+    expect(names).not.toContain('get_browser_state');
 
-    const call = client.callTool({
-      name: 'click',
-      arguments: { pid: 501, window_id: 7, element_token: 's0000002a:3', what: '保存ボタンを押す' },
-    });
+    const call = client.callTool({ name: 'get_window_state', arguments: { pid: 501, window_id: 7 } });
     const action = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
-    expect(action.type === 'action' && action.question).toContain('保存ボタンを押す');
-    expect(driver.calls.some((call) => call.name === 'click')).toBe(false);
+    expect(action.type === 'action' && action.question).toContain('Mac の画面を読みます');
+    expect(driver.calls.some((call) => call.name === 'get_window_state')).toBe(false);
     const stored = s.store.events('c1', 0).find((event) => event.type === 'action');
     if (stored?.type !== 'action') throw new Error('no action');
     await s.app.request(`/conversations/c1/answers/${stored.actionId}`, {
@@ -560,8 +451,8 @@ describe("Meow's own MCP servers", () => {
     });
     expect((await call).isError).toBeFalsy();
     expect(driver.calls).toContainEqual({
-      name: 'click',
-      args: { pid: 501, window_id: 7, element_token: 's0000002a:3', session: 'meow' },
+      name: 'get_window_state',
+      args: { pid: 501, window_id: 7, session: 'meow' },
     });
   });
 
@@ -572,18 +463,10 @@ describe("Meow's own MCP servers", () => {
     current = setup(harness, {
       control: {
         driver,
-        openUrl: async () => ({ ok: true, data: null }),
-        quitApp: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: {
-          look: 'allow',
-          open: 'allow',
-          visit: 'ask',
-          arrange: 'allow',
-          operate: 'ask',
-          quit: 'ask',
+          look: 'ask',
           panel: 'allow',
-          rewrite: 'allow',
         },
       },
     });
@@ -599,21 +482,18 @@ describe("Meow's own MCP servers", () => {
     if (!context) throw new Error('no harness session');
     const client = throughControl(await connect(s, context.mcp.token), s.meowControl, context);
 
-    const call = client.callTool({
-      name: 'click',
-      arguments: { pid: 501, window_id: 7, element_token: 's0000002a:3', what: '保存ボタンを押す' },
-    });
+    const call = client.callTool({ name: 'get_window_state', arguments: { pid: 501, window_id: 7 } });
     await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
     const res = await send('それより今何時？', 'k2');
     expect(await res.json()).toMatchObject({ added: true });
     expect(harness.added).toEqual(['それより今何時？']);
     expect(eventsOf(s.store, 'c1').some((event) => event.type === 'action-closed')).toBe(false);
-    expect(driver.calls.some((call) => call.name === 'click')).toBe(false);
+    expect(driver.calls.some((call) => call.name === 'get_window_state')).toBe(false);
     expect(await (await send('許可', 'k3')).json()).toMatchObject({ choice: 'allow' });
     expect((await call).isError).toBeFalsy();
     expect(driver.calls).toContainEqual({
-      name: 'click',
-      args: { pid: 501, window_id: 7, element_token: 's0000002a:3', session: 'meow' },
+      name: 'get_window_state',
+      args: { pid: 501, window_id: 7, session: 'meow' },
     });
     expect(harness.sent).toEqual(['hi']);
   });

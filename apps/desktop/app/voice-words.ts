@@ -1,4 +1,3 @@
-import { dictationKeyFrom, type HeldKey } from '@meow/shared/dictation-key.ts';
 import type { Word } from '@meow/shared/transcription-eval.ts';
 
 export { katakana, type Word } from '@meow/shared/transcription-eval.ts';
@@ -49,19 +48,15 @@ export type HeardRoute = '/vocabulary' | '/settings';
 
 export async function readHeard(
   get: (route: HeardRoute) => Promise<Response | null>,
-): Promise<{ hint: string; dictation: boolean; dictationKey: HeldKey[] } | null> {
+): Promise<{ hint: string } | null> {
   const [vocabulary, settings] = await Promise.all([get('/vocabulary'), get('/settings')]);
   if (!vocabulary?.ok) return null;
   const words = vocabularyFrom(await vocabulary.json());
   const saved = (settings?.ok ? await settings.json().catch(() => null) : null) as {
     assistant?: { calling?: unknown };
-    dictation?: unknown;
-    dictation_key?: unknown;
   } | null;
   const calling = saved?.assistant?.calling;
   return {
     hint: recognitionHint(words, typeof calling === 'string' ? calling : ''),
-    dictation: saved?.dictation !== false,
-    dictationKey: dictationKeyFrom(saved?.dictation_key),
   };
 }

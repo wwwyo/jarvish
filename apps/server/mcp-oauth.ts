@@ -22,7 +22,7 @@ import { z } from 'zod';
 import type { NoticeKind } from './events.ts';
 import type { ExtensionsStore, McpServerEntry } from './extensions.ts';
 import { type ReadSecurity, readSecurity, type RunSecurity, runSecurity } from './keychain.ts';
-import { fillPlaceholders, headersFor, type ReadKept, type ReadSecret, withSecrets } from './mcp-client.ts';
+import { fillPlaceholders, headersFor, type ReadSecret, withSecrets } from './mcp-client.ts';
 import { shellWord } from './secrets.ts';
 import type { Words } from './words/index.ts';
 
@@ -136,8 +136,7 @@ export function isSignInNeeded(error: unknown): boolean {
 class NeedsBrowser extends Error {}
 
 export function ownAuthorization(entry: McpServerEntry): boolean {
-  const named = [...Object.keys(entry.headers ?? {}), ...(entry.secretHeaders ?? [])];
-  return named.some((header) => header.toLowerCase() === 'authorization');
+  return Object.keys(entry.headers ?? {}).some((header) => header.toLowerCase() === 'authorization');
 }
 
 export type Refusal =
@@ -203,7 +202,6 @@ export interface McpOAuthOptions {
   ended?(ended: Ended): void;
   now?(): number;
   callbackMs?: number;
-  readKept?: ReadKept;
   readSecret?: ReadSecret;
 }
 
@@ -367,7 +365,7 @@ export class McpOAuth {
     const url = fillPlaceholders(entry.url, env);
     const origin = originOf(url);
     if (!origin || origin !== originOf(entry.url)) return null;
-    return { url, headers: await headersFor(entry, env, this.#options.readKept) };
+    return { url, headers: headersFor(entry, env) };
   }
 
   state(entry: McpServerEntry): SignIn | null {
@@ -830,7 +828,7 @@ export class McpOAuth {
 
   async headers(entry: McpServerEntry, env: NodeJS.ProcessEnv = process.env): Promise<Record<string, string>> {
     const filled = await withSecrets(entry, env, this.#options.readSecret);
-    const headers = await headersFor(entry, filled, this.#options.readKept);
+    const headers = headersFor(entry, filled);
     if (entry.signedInAt) headers.Authorization = await this.authorization(entry);
     return headers;
   }

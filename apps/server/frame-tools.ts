@@ -19,12 +19,12 @@ export function registerFrameTools(server: McpServer, deps: FrameToolDeps): void
   server.registerTool(
     FRAME_ADD_TOOL,
     { title: 'Show it visually', description: FRAME_ADD_DESCRIPTION, inputSchema: frameAddInputSchema.shape },
-    async ({ title, html, hosts }) => {
+    async ({ title, html }) => {
       if (titleInFrame(html)) return failure(TITLE_IN_FRAME);
       const unparsed = scriptSyntaxError(html);
       if (unparsed !== null) return failure(unparsed);
       if (!(await conversations.saidInTurn(conversationId))) return sayFirst();
-      const frame = frames.add(conversationId, { title, html, hosts });
+      const frame = frames.add(conversationId, { title, html });
       await conversations.emitFromTool(conversationId, (turnId) => ({
         type: 'frame',
         turnId,

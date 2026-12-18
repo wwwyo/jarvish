@@ -9,7 +9,6 @@ import { z } from 'zod';
 import { permissionOptions } from './answers.ts';
 import { ROLES } from './control/control.ts';
 import { type AfterForm, STANDING } from './forms.ts';
-import { type LegacyHeaderSecrets, legacyHeaderSecrets } from './legacy-header-secrets.ts';
 import { type McpOAuth, ownAuthorization, type Refusal } from './mcp-oauth.ts';
 import { PLUGIN_SERVER_NAME } from './plugins.ts';
 import {
@@ -29,8 +28,6 @@ export interface McpServerEntry {
   type: 'http' | 'sse' | 'stdio';
   url?: string;
   headers?: Record<string, string>;
-  secretHeaders?: string[];
-  secretsAt?: number;
   command?: string;
   args?: string[];
   env?: string[];
@@ -186,14 +183,6 @@ export function checkMcpServer(input: unknown, w: Words): McpServerEntry | strin
   return checkedPlaceholders(w, { name: entry.name, type: entry.type, url: entry.url, headers: entry.headers ?? {} });
 }
 
-export function keptThrough(before: McpServerEntry | undefined, entry: McpServerEntry): string[] {
-  const kept = before?.secretHeaders ?? [];
-  if (kept.length === 0 || !before?.url || !entry.url || before.type !== entry.type) return [];
-  if (new URL(before.url).origin !== new URL(entry.url).origin) return [];
-  const set = new Set(Object.keys(entry.headers ?? {}).map((name) => name.toLowerCase()));
-  return kept.some((name) => set.has(name.toLowerCase())) ? [] : kept;
-}
-
 export function samePlace(before: McpServerEntry, entry: McpServerEntry): boolean {
   if (before.type !== entry.type) return false;
   if (entry.type === 'stdio') return before.command === entry.command;
@@ -239,18 +228,6 @@ export function missingSecrets(
   );
 }
 
-// oxlint-disable-next-line jarvish/no-comments
-/**
- * Whether a server would both keep header values from before secrets and name a secret kept in Meow. Claude Code
- * takes one headersHelper a server, so one of the two would be lost: such a change waits until the old values have
- * moved into secrets, which the wrapper does when it starts.
- */
-export function oldAndKept(entry: McpServerEntry, kept: readonly { name: string }[]): boolean {
-  if (!entry.secretHeaders?.length) return false;
-  const names = new Set(kept.map((secret) => secret.name));
-  return placeholdersOf(entry).some((name) => names.has(name));
-}
-
 export function serverDetail(entry: McpServerEntry, w: Words): string {
   const lines =
     entry.type === 'stdio'
@@ -258,7 +235,6 @@ export function serverDetail(entry: McpServerEntry, w: Words): string {
       : [`${entry.name} (${entry.type}): ${entry.url}`];
   const headers = Object.keys(entry.headers ?? {});
   if (headers.length > 0) lines.push(w.extensions.headers(headers));
-  if (entry.secretHeaders?.length) lines.push(w.extensions.secretHeaders(entry.secretHeaders));
   const named = placeholdersOf(entry);
   if (named.length > 0) lines.push(w.extensions.passed(named));
   if (entry.allowed && entry.allowed.length > 0) lines.push(w.extensions.allowed(allowedText(entry.allowed, w)));
@@ -435,7 +411,6 @@ export interface ExtensionToolsDeps {
   inEnvironment?(name: string): boolean;
   words(): Words;
   skillsFolder?: string;
-  legacy?: LegacyHeaderSecrets;
   pluginServers?: PluginServerRoutes;
   oauth: McpOAuth;
   conversationId?: string;
@@ -461,7 +436,6 @@ export function registerExtensionTools(
     actionForm = async (request) => ({ choice: await action(request), values: {} }),
     words,
     skillsFolder,
-    legacy = legacyHeaderSecrets,
     secrets: keychain = secretsKeychain,
     inEnvironment = (name) => process.env[name] !== undefined,
     pluginServers,
@@ -557,36 +531,27 @@ export function registerExtensionTools(
       if (inUrl.length > 0) return failed(en.extensions.keptInUrl(inUrl));
       const before = store.extensions().mcpServers.find((server) => server.name === checked.name);
       const known = before !== undefined;
-      const kept = keptThrough(before, checked);
-      const entry: McpServerEntry =
-        kept.length > 0 ? { ...checked, secretHeaders: kept, secretsAt: before?.secretsAt ?? 0 } : checked;
+      const entry: McpServerEntry = checked;
       const keptSecrets = store.extensions().secrets ?? [];
       const missing = missingSecrets(entry, keptSecrets, inEnvironment, keychain.available);
-      if (oldAndKept(entry, [...keptSecrets, ...missing.map((name) => ({ name }))])) {
-        return failed(en.extensions.oldHeaders(entry.name));
-      }
       if (keptSecrets.length + missing.length > MAX_SECRETS) {
         return failed(en.extensions.secretsMax(MAX_SECRETS));
       }
-      const letGo = kept.length === 0 && (before?.secretHeaders?.length ?? 0) > 0;
       if (!known && store.extensions().mcpServers.length >= MAX_SERVERS) {
         return failed(`Up to ${MAX_SERVERS} MCP servers can be added.`);
       }
       const step = known ? w.step.changeServer(entry.name) : w.step.connectServer(entry.name);
-      const dropped =
-        (before?.allowed?.length ? w.extensions.asksAgain(allowedText(before.allowed, w)) : '') +
-        (letGo && before?.secretHeaders ? w.extensions.secretsLetGo(before.secretHeaders) : '');
+      const dropped = before?.allowed?.length ? w.extensions.asksAgain(allowedText(before.allowed, w)) : '';
       const fields: ActionField[] = missing.map((name) => ({ id: name, label: name, type: 'secret', required: true }));
       const typed = await confirmWith(step, serverDetail(entry, w) + dropped, fields, {
         kind: 'server',
         entry,
-        letGo,
       });
       if (typed === STANDING) return text(STANDING);
       if (typed === null) return failed('The user did not allow it, so nothing was saved.');
       const notKept = await keepTyped(typed);
       if (notKept) return failed(`${notKept} The server was not saved.`);
-      const { change, saved: committed } = await commitMcpServer({ store, legacy, oauth }, entry, letGo, en);
+      const { change, saved: committed } = await commitMcpServer({ store, oauth }, entry, en);
       const names = Object.keys(typed);
       const typedLine =
         names.length > 0
@@ -620,7 +585,6 @@ export function registerExtensionTools(
         return failed(en.extensions.noServer(name));
       if (!(await oauth.forget(name))) return failed(`${en.oauth.notSignedOut} The server was not removed.`);
       const change = removeMcpServer(store, name, en);
-      if (change.ok) await legacy.remove(name);
       return answered(change);
     },
   );
@@ -910,14 +874,12 @@ function failed(message: string) {
 export interface FormFinishDeps {
   store: ExtensionsStore;
   secrets: SecretsKeychain;
-  legacy: LegacyHeaderSecrets;
   oauth?: Pick<McpOAuth, 'forget' | 'probe'>;
 }
 
 export async function commitMcpServer(
-  { store, legacy, oauth }: Pick<FormFinishDeps, 'store' | 'legacy' | 'oauth'>,
+  { store, oauth }: Pick<FormFinishDeps, 'store' | 'oauth'>,
   asked: McpServerEntry,
-  letGo: boolean,
   w: Words,
 ): Promise<{ change: Change; saved: McpServerEntry }> {
   const { signedInAt: _at, ...entry } = asked;
@@ -928,7 +890,6 @@ export async function commitMcpServer(
   }
   const change = saveMcpServer(store, saved, w);
   if (!change.ok) return { change, saved };
-  if (letGo) await legacy.remove(saved.name);
   return { change, saved };
 }
 
@@ -952,7 +913,7 @@ export async function finishExtensionForm(
 ): Promise<string | null> {
   const notKept = await keepAll(deps, typed, w);
   if (notKept || after.kind === 'secrets') return notKept;
-  const { change, saved } = await commitMcpServer(deps, after.entry, after.letGo, w);
+  const { change, saved } = await commitMcpServer(deps, after.entry, w);
   if (!change.ok) return change.message;
   if (!saved.signedInAt) void deps.oauth?.probe(saved);
   return null;

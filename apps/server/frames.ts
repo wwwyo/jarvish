@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto';
 
-import { HOST } from '@meow/shared/ui/frame.ts';
 import { z } from 'zod';
 
 import type { FrameRow } from './store.ts';
@@ -14,13 +13,11 @@ export interface Frame {
   id: string;
   title: string;
   html: string;
-  hosts: string[];
 }
 
 const FRAME_DATA = z.object({
   title: z.string().min(1),
   html: z.string(),
-  hosts: z.array(z.string().regex(HOST)).default([]),
 });
 
 export class Frames {
@@ -30,8 +27,8 @@ export class Frames {
     this.#store = store;
   }
 
-  add(conversationId: string, frame: { title: string; html: string; hosts?: readonly string[] | undefined }): Frame {
-    const kept = { title: frame.title, html: frame.html, hosts: [...(frame.hosts ?? [])] };
+  add(conversationId: string, frame: { title: string; html: string }): Frame {
+    const kept = { title: frame.title, html: frame.html };
     const id = `f-${randomBytes(4).toString('hex')}`;
     this.#store.keepFrame(conversationId, id, kept);
     return { id, ...kept };
