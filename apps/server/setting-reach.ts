@@ -8,11 +8,9 @@ export type Reach = { tools: readonly string[] } | { setting: SettingKey | AppSe
 type Method = 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'ALL';
 
 const CONVERSATION = 'a turn of the conversation, not a setting';
-const FRAME = "a frame's own line out, checked by the page, not a setting";
 const LOOKING = 'what the user looks at, not a setting';
 const SIGN_IN = 'signing Claude Code in, which the user does in the browser; sign_in_set changes the method';
 const MAC = "a macOS prompt that only the user answers on the Mac's own sheet";
-const INBOX = 'the user marking what waits for them, not a setting';
 const WINDOW = 'where a window of the app sits and whether it has focus, not a setting';
 const LINE = "the app's line to the wrapper, not a setting";
 const LISTENING = 'listening to the user, which follows the language and vocabulary settings, not a setting';
@@ -23,14 +21,12 @@ const MODEL_FILE =
 export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /mcp/:role': { notSetting: "Meow's own MCP servers, one for each role" },
   'ALL /mcp/:role': { notSetting: "Meow's own MCP servers, refusing other methods" },
-  'POST /otel/v1/traces': { notSetting: "Claude Code's traces, relayed" },
   'POST /claude/sign-in': { notSetting: SIGN_IN },
   'POST /claude/sign-in/code': { notSetting: SIGN_IN },
   'PUT /settings/:key': { tools: ['setting_set'] },
   'PUT /setup': { notSetting: 'finishing the first-run steps once; sign_in_set changes the sign-in method' },
   'PUT /setup/api-key': { tools: ['sign_in_set'] },
   'DELETE /setup/api-key': { tools: ['api_key_remove'] },
-  'DELETE /setup/frame-reads': { tools: ['allowed_remove'] },
   'POST /setup/mac/guide': { notSetting: MAC },
   'POST /setup/mac/folders': { notSetting: MAC },
   'POST /extensions/mcp-servers': { tools: ['mcp_server_set'] },
@@ -54,12 +50,9 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'DELETE /vocabulary': { tools: ['vocabulary_remove'] },
   'POST /debug/restart': { tools: ['debug_restart'] },
   'POST /debug/eval/sets': { notSetting: "the transcription test's recordings, kept by the user in debug mode" },
-  'POST /inbox/:id/done': { notSetting: INBOX },
-  'POST /inbox/:id/later': { notSetting: INBOX },
   'POST /conversations/:id/messages': { notSetting: CONVERSATION },
   'POST /conversations/:id/answers/:actionId': { notSetting: CONVERSATION },
   'POST /conversations/:id/warm': { notSetting: CONVERSATION },
-  'POST /conversations/:id/timings': { notSetting: CONVERSATION },
   'POST /conversations/:id/abort': { notSetting: CONVERSATION },
   'POST /conversations/:id/model': { setting: 'model' },
   'POST /conversations/:id/effort': { setting: 'effort' },
@@ -67,7 +60,6 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /conversations/:id/selection-calls/:callId': {
     notSetting: 'the panel answering what text is selected for screen_look',
   },
-  'POST /conversations/:id/frames/:frameId/fetch': { notSetting: FRAME },
 };
 
 export const NATIVE: Record<string, Reach> = {
@@ -117,6 +109,6 @@ export const STORED: Record<StorageKey, Reach> = {
   'jarvis.setting-changed': { notSetting: 'telling the other windows that a setting changed' },
   'jarvis.settings-section': { notSetting: 'the section the settings window opens on' },
   'jarvis.restart-asked': { notSetting: 'when the user last asked for a restart, to show how it ended' },
-  'jarvis-inbox-pinned': { notSetting: 'the inbox held open by its pin, pressed on the inbox itself' },
+  'jarvis-inbox-pinned': { notSetting: 'the right edge held open by its pin, pressed on the right edge itself' },
   'jarvis-muted': { tools: ['microphone_mute'] },
 };

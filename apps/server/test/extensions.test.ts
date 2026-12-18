@@ -5,14 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { Conversations } from '../conversations.ts';
-import {
-  checkMcpServer,
-  finishExtensionForm,
-  keptThrough,
-  ownersSkill,
-  placeholdersOf,
-  syncSkills,
-} from '../extensions.ts';
+import { checkMcpServer, finishExtensionForm, ownersSkill, placeholdersOf, syncSkills } from '../extensions.ts';
 import { type FinishForm, STANDING, STANDING_FORMS } from '../forms.ts';
 import { fillPlaceholders } from '../mcp-client.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
@@ -22,7 +15,6 @@ import {
   connectRoles,
   eventsOf,
   FakeHarness,
-  fakeLegacyHeaderSecrets,
   fakeSecrets,
   HOST,
   type Setup,
@@ -171,11 +163,10 @@ describe('what the owner adds to Meow', () => {
 
   it('leaves a secret card open past the wait and keeps the value when the owner types it later', async () => {
     const keychain = fakeSecrets();
-    const { legacy } = fakeLegacyHeaderSecrets();
     let store: Setup['store'] | null = null;
     const finishForm: FinishForm = (after, typed, w) => {
       if (after.kind === 'api-key' || !store) throw new Error('unexpected');
-      return finishExtensionForm({ store, secrets: keychain.secrets, legacy }, after, typed, w);
+      return finishExtensionForm({ store, secrets: keychain.secrets }, after, typed, w);
     };
     const { s, client } = await started({ secrets: keychain.secrets, actionTimeoutMs: 20, finishForm });
     store = s.store;
@@ -201,7 +192,6 @@ describe('what the owner adds to Meow', () => {
 
   it('keeps a card that stays across a restart and adds the server once the owner answers it', async () => {
     const keychain = fakeSecrets();
-    const { legacy } = fakeLegacyHeaderSecrets();
     const { s, client } = await started({ secrets: keychain.secrets, actionTimeoutMs: 20 });
     const notion = {
       name: 'notion',
@@ -221,7 +211,7 @@ describe('what the owner adds to Meow', () => {
       finishForm: async (after, typed, w) => {
         if (after.kind === 'api-key') throw new Error('unexpected');
         finished.push(after.kind);
-        return finishExtensionForm({ store: s.store, secrets: keychain.secrets, legacy }, after, typed, w);
+        return finishExtensionForm({ store: s.store, secrets: keychain.secrets }, after, typed, w);
       },
     });
     expect(await again.answer('c1', card.actionId, 'allow', { NOTION_TOKEN: 'ntn_x' })).toBe(true);
@@ -234,7 +224,6 @@ describe('what the owner adds to Meow', () => {
 
   it('takes the sign-in as it is when a change card is answered late, and lets it go if the server moved', async () => {
     const { s } = await started();
-    const { legacy } = fakeLegacyHeaderSecrets();
     const keychain = fakeSecrets();
     const forgot: string[] = [];
     const probed: string[] = [];
@@ -248,15 +237,14 @@ describe('what the owner adds to Meow', () => {
         return null;
       },
     };
-    const deps = { store: s.store, secrets: keychain.secrets, legacy, oauth };
+    const deps = { store: s.store, secrets: keychain.secrets, oauth };
     const at = (url: string, signedInAt?: number) => ({
       name: 'linear',
       type: 'http' as const,
       url,
       ...(signedInAt ? { signedInAt } : {}),
     });
-    const late = (url: string) =>
-      finishExtensionForm(deps, { kind: 'server', entry: at(url, 5), letGo: false }, {}, en);
+    const late = (url: string) => finishExtensionForm(deps, { kind: 'server', entry: at(url, 5) }, {}, en);
 
     s.store.setMcpServer(at('https://a.example/mcp'));
     expect(await late('https://a.example/mcp')).toBeNull();
@@ -275,16 +263,13 @@ describe('what the owner adds to Meow', () => {
 
   it('saves nothing when a change card answered late moves the server but the Keychain keeps the sign-in', async () => {
     const { s } = await started();
-    const { legacy } = fakeLegacyHeaderSecrets();
     const keychain = fakeSecrets();
     const oauth = { forget: async () => false, probe: async () => null };
-    const deps = { store: s.store, secrets: keychain.secrets, legacy, oauth };
+    const deps = { store: s.store, secrets: keychain.secrets, oauth };
     const before = { name: 'linear', type: 'http' as const, url: 'https://a.example/mcp', signedInAt: 7 };
     s.store.setMcpServer(before);
     const moved = { ...before, url: 'https://b.example/mcp' };
-    expect(await finishExtensionForm(deps, { kind: 'server', entry: moved, letGo: false }, {}, en)).toBe(
-      en.oauth.notMoved,
-    );
+    expect(await finishExtensionForm(deps, { kind: 'server', entry: moved }, {}, en)).toBe(en.oauth.notMoved);
     expect(s.store.extensions().mcpServers).toEqual([before]);
   });
 
@@ -390,40 +375,6 @@ describe('what the owner adds to Meow', () => {
     expect((await asking).isError).toBe(true);
     expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
     expect(permissions.allows('mcp__plugin_notes_notes__rg')).toBe(false);
-  });
-
-  it('keeps the values the owner typed only while Meow’s change keeps the server where it was', async () => {
-    const { legacy, kept } = fakeLegacyHeaderSecrets();
-    const { s, client } = await started({ legacyHeaderSecrets: legacy });
-    const notes = { name: 'notes', type: 'http' as const, url: 'https://notes.example/mcp' };
-    await legacy.save('notes', { Authorization: 'Bearer not-a-real-token' });
-    s.store.setMcpServer({ ...notes, headers: {}, secretHeaders: ['Authorization'], secretsAt: 1 });
-    const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
-
-    const listed = textOf(await call('extensions_list', {}));
-    expect(listed).toContain('Headers in the Keychain: Authorization');
-    expect(listed).not.toContain('not-a-real-token');
-
-    const moved = call('mcp_server_set', { ...notes, url: 'https://notes.example/v2/mcp' });
-    await answer(s, 'allow');
-    await moved;
-    expect(s.store.extensions().mcpServers[0]).toMatchObject({ secretHeaders: ['Authorization'], secretsAt: 1 });
-    expect(kept.has('notes')).toBe(true);
-
-    const away = call('mcp_server_set', { ...notes, url: 'https://elsewhere.example/mcp' });
-    const action = await answer(s, 'allow', 2);
-    expect(action.type === 'action' && action.detail).toContain(
-      'キーチェーンに入れたヘッダーの値（Authorization）は消えます',
-    );
-    await away;
-    expect(s.store.extensions().mcpServers[0]?.secretHeaders).toBeUndefined();
-    expect(kept.has('notes')).toBe(false);
-
-    await legacy.save('notes', { Authorization: 'Bearer not-a-real-token' });
-    s.store.setMcpServer({ ...notes, headers: {}, secretHeaders: ['Authorization'], secretsAt: 1 });
-    expect(keptThrough(s.store.extensions().mcpServers[0], { ...notes, headers: { authorization: 'x' } })).toEqual([]);
-    await call('mcp_server_remove', { name: 'notes' });
-    expect(kept.has('notes')).toBe(false);
   });
 
   it('keeps nothing when the server changed while the card waited', async () => {

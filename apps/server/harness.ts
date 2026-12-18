@@ -7,7 +7,6 @@ import type { WorkEvent } from '@meow/shared/work.ts';
 
 import type { Assistant } from './assistant.ts';
 import type { ContextDetail, MeowEvent, ModelChoice } from './events.ts';
-import type { HarnessTiming } from './timings.ts';
 import type { Words } from './words/index.ts';
 
 export type { ModelChoice } from './events.ts';
@@ -20,7 +19,6 @@ export type HarnessEvent = Exclude<
   | { type: 'action-retry' }
   | { type: 'action-closed' }
   | { type: 'cleared' }
-  | { type: 'reaction' }
   | WorkEvent
 >;
 
@@ -38,8 +36,6 @@ export interface HarnessContext {
   emit(event: HarnessEvent): void;
   action(request: ActionRequest): Promise<string | null>;
   actionForm?(request: ActionRequest): Promise<ActionAnswer>;
-  measuring?(): boolean;
-  timing?(turnId: string, timing: HarnessTiming): void;
 }
 
 export interface ActionAnswer {

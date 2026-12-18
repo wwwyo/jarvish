@@ -4,8 +4,7 @@ import { z } from 'zod';
 import type { McpServerEntry } from './extensions.ts';
 import type { Words } from './words/index.ts';
 
-export type AfterForm =
-  { kind: 'secrets' } | { kind: 'server'; entry: McpServerEntry; letGo: boolean } | { kind: 'api-key' };
+export type AfterForm = { kind: 'secrets' } | { kind: 'server'; entry: McpServerEntry } | { kind: 'api-key' };
 
 export type FinishForm = (after: AfterForm, values: FormValues, w: Words) => Promise<string | null>;
 

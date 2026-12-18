@@ -6,8 +6,6 @@ export const en = {
   allow: 'Allow',
   deny: "Don't allow",
   alwaysAllow: 'Always allow',
-  frameReadAlways: (title: string, host: string) =>
-    `"Always allow" lets this frame ("${title}") read from ${host} from now on without asking, after a restart too, and whatever it puts in the address reaches ${host}. A frame drawn anew asks again.`,
 
   step: {
     runCommand: (what: string | null) => (what ? `Run a command (${what})` : 'Run a command'),
@@ -37,7 +35,6 @@ export const en = {
     signIn: (method: string) => `Sign Claude Code in with ${method}`,
     removeApiKey: 'Remove the Anthropic API key from the Keychain and go back to the Claude subscription',
     permissionMode: (mode: string) => `Change the permission mode to "${mode}"`,
-    frameFetch: (method: string, host: string) => `Send ${method} to ${host}`,
     rewriteSoul: 'Rewrite SOUL.md',
     alwaysLoad: 'Change what Meow always reads',
     carryPlugins: 'Change which of your Claude Code plugins Meow carries',
@@ -182,9 +179,6 @@ export const en = {
     applied: (done: string) =>
       `${done} It works from your next message (Meow restarts, and the conversation carries on).`,
     headers: (names: readonly string[]) => `Headers: ${names.join(', ')}`,
-    secretHeaders: (names: readonly string[]) => `Headers in the Keychain: ${names.join(', ')}`,
-    secretsLetGo: (names: readonly string[]) =>
-      `\nThe header values kept in the Keychain (${names.join(', ')}) will be let go.`,
     noKeychain: 'Keeping a secret needs the macOS Keychain, so it only works on a Mac.',
     secretNotKept: "The Keychain didn't keep the value, so nothing was saved.",
     secretNotLetGo: "The Keychain didn't let the value go, so the secret is still kept.",
@@ -196,8 +190,6 @@ export const en = {
     noSecret: (name: string) => `There is no secret ${name}.`,
     secretInUse: (name: string, servers: readonly string[]) =>
       `${servers.join(', ')} ${servers.length > 1 ? 'use' : 'uses'} ${name}. Change ${servers.length > 1 ? 'them' : 'it'} first.`,
-    oldHeaders: (server: string) =>
-      `${server} still has header values kept from before secrets. They move into secrets when Meow starts again; name a secret after that.`,
     keptInUrl: (names: readonly string[]) =>
       `A secret kept in Meow (${names.join(', ')}) can't be in url. Put it in a header instead.`,
     passed: (names: readonly string[]) => `Environment variables passed: ${names.join(', ')}`,

@@ -19,8 +19,6 @@ import type { MeowEvent } from '../events.ts';
 import type { FinishForm } from '../forms.ts';
 import { Frames } from '../frames.ts';
 import type { Harness, HarnessContext, HarnessSession } from '../harness.ts';
-import { Inbox } from '../inbox.ts';
-import { LegacyHeaderSecrets } from '../legacy-header-secrets.ts';
 import { McpOAuth, OAuthKeychain } from '../mcp-oauth.ts';
 import { meowRules } from '../mcp.ts';
 import type { MemorySetup } from '../memory/routes.ts';
@@ -29,7 +27,6 @@ import { SecretsKeychain } from '../secrets.ts';
 import { Selections } from '../selection.ts';
 import type { SetupRouteOptions } from '../setup.ts';
 import { Store } from '../store.ts';
-import { Traces } from '../telemetry.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
 import { wordsFor } from '../words/index.ts';
 import { Works } from '../work.ts';
@@ -135,7 +132,6 @@ export interface Setup {
   store: Store;
   dir: string;
   works: Works | null;
-  inbox: Inbox | null;
   meowControl: Control;
   cleanup(): Promise<void>;
 }
@@ -157,13 +153,10 @@ export function setup(
     inspect?: AppOptions['inspect'];
     pluginServers?: (dir: string, store: Store) => AppOptions['pluginServers'];
     debug?: (dir: string, store: Store, conversations: Conversations) => AppOptions['debug'];
-    legacyHeaderSecrets?: LegacyHeaderSecrets;
     secrets?: SecretsKeychain;
     now?: () => number;
-    traces?: Traces | null;
     works?: boolean;
     finishForm?: FinishForm;
-    inbox?: boolean;
     oauth?: (store: Store) => McpOAuth;
     owners?: OwnerServers;
   } = {},
@@ -172,9 +165,6 @@ export function setup(
   const store = new Store(join(dir, 'jarvis.sqlite'));
   const language = options.language === undefined ? 'ja' : options.language;
   if (language) store.setLanguage(language);
-  const inbox = options.inbox
-    ? new Inbox({ store, changed: () => conversations.broadcastAll({ type: 'inbox' }) })
-    : null;
   const frames = new Frames(store);
   const conversations: Conversations = new Conversations({
     store,
@@ -182,9 +172,7 @@ export function setup(
     mcpUrl: `http://${HOST}/mcp`,
     actionTimeoutMs: options.actionTimeoutMs ?? 5_000,
     now: options.now,
-    traces: options.traces,
     finishForm: options.finishForm,
-    ...(inbox ? { inbox } : {}),
   });
   const always = options.always?.(dir, store);
   const selections = new Selections(conversations);
@@ -203,7 +191,6 @@ export function setup(
     frames,
     selections,
     ...(works ? { works } : {}),
-    traces: options.traces ?? null,
     always,
     clientToken: CLIENT_TOKEN,
     port: PORT,
@@ -220,8 +207,6 @@ export function setup(
     ...(options.setup ? { setup: options.setup(dir, store) } : {}),
     ...(options.memory ? { memory: options.memory(dir, store) } : {}),
     ...(options.debug ? { debug: options.debug(dir, store, conversations) } : {}),
-    ...(options.legacyHeaderSecrets ? { legacyHeaderSecrets: options.legacyHeaderSecrets } : {}),
-    ...(inbox ? { inbox } : {}),
     secrets: options.secrets ?? new SecretsKeychain({ available: false }),
   });
   return {
@@ -232,7 +217,6 @@ export function setup(
     store,
     dir,
     works,
-    inbox,
     meowControl,
     cleanup: async () => {
       works?.close();
@@ -292,92 +276,9 @@ export function fakeKeychain(options: { failSave?: boolean } = {}) {
   return { kept, commands, run, read };
 }
 
-export function fakeLegacyHeaderSecrets(options: { failSave?: boolean } = {}) {
-  const { kept, commands, run, read } = fakeKeychain(options);
-  return { legacy: new LegacyHeaderSecrets({ available: true, run, read }), kept, commands };
-}
-
 export function fakeSecrets(options: { failSave?: boolean } = {}) {
   const { kept, commands, run, read } = fakeKeychain(options);
   return { secrets: new SecretsKeychain({ available: true, run, read }), kept, commands };
-}
-
-export interface CollectedSpan {
-  name: string;
-  traceId: string;
-  spanId: string;
-  parentSpanId?: string;
-  start: number;
-  end: number;
-  attributes: Record<string, unknown>;
-  events: { name: string; at: number }[];
-}
-
-interface OtlpValue {
-  stringValue?: string;
-  intValue?: string;
-  doubleValue?: number;
-  boolValue?: boolean;
-  arrayValue?: { values: OtlpValue[] };
-}
-
-function plain(value: OtlpValue): unknown {
-  if (value.arrayValue) return value.arrayValue.values.map(plain);
-  if (value.intValue !== undefined) return Number(value.intValue);
-  return value.stringValue ?? value.doubleValue ?? value.boolValue;
-}
-
-function attributesOf(list: { key: string; value: OtlpValue }[]): Record<string, unknown> {
-  return Object.fromEntries(list.map(({ key, value }) => [key, plain(value)]));
-}
-
-interface OtlpSpan {
-  name: string;
-  traceId: string;
-  spanId: string;
-  parentSpanId?: string;
-  startTimeUnixNano: string;
-  endTimeUnixNano: string;
-  attributes: { key: string; value: OtlpValue }[];
-  events: { name: string; timeUnixNano: string }[];
-}
-
-function millis(nanos: string): number {
-  return Number(BigInt(nanos) / 1_000_000n);
-}
-
-export function collector() {
-  const sent: { url: string; headers: Record<string, string>; body: string }[] = [];
-  const traces = new Traces(
-    {
-      url: 'http://collector.test/v1/traces',
-      headers: { Authorization: 'Basic x' },
-      resource: { 'service.name': 'jarvish' },
-    },
-    {
-      post: async (url, init) => {
-        sent.push({ url, headers: init.headers, body: init.body });
-        return { ok: true, status: 200 };
-      },
-    },
-  );
-  const spans = (): CollectedSpan[] =>
-    sent.flatMap(({ body }) => {
-      const request = JSON.parse(body) as { resourceSpans: { scopeSpans: { spans: OtlpSpan[] }[] }[] };
-      return request.resourceSpans
-        .flatMap((r) => r.scopeSpans.flatMap((scope) => scope.spans))
-        .map((span) => ({
-          name: span.name,
-          traceId: span.traceId,
-          spanId: span.spanId,
-          ...(span.parentSpanId ? { parentSpanId: span.parentSpanId } : {}),
-          start: millis(span.startTimeUnixNano),
-          end: millis(span.endTimeUnixNano),
-          attributes: attributesOf(span.attributes),
-          events: span.events.map((event) => ({ name: event.name, at: millis(event.timeUnixNano) })),
-        }));
-    });
-  return { traces, sent, spans };
 }
 
 export interface ToolAnswer {

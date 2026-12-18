@@ -8,7 +8,6 @@ import { APP_ID } from '@meow/shared/desktop.ts';
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { AssistantNames } from './assistant.ts';
-import { BUILD } from './build.ts';
 import { BUNDLED } from './bundled.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
@@ -23,11 +22,9 @@ import { debugReadable, DebugSettings, ownCheckout, RestartWatch } from './debug
 import { finishExtensionForm } from './extensions.ts';
 import { Frames } from './frames.ts';
 import type { Harness } from './harness.ts';
-import { Inbox } from './inbox.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { Keychain } from './keychain.ts';
 import { macLanguage } from './language.ts';
-import { legacyHeaderSecrets } from './legacy-header-secrets.ts';
 import { type MakeTransport, transportFor } from './mcp-client.ts';
 import { inspectServer } from './mcp-inspect.ts';
 import { McpOAuth } from './mcp-oauth.ts';
@@ -37,13 +34,12 @@ import { Dreamer, keptMemoryDir } from './memory/dreamer.ts';
 import { Memory } from './memory/memory.ts';
 import { type OwnerServer, OwnerServers } from './owner-servers.ts';
 import { claudePluginsDir, pluginMcpServers, Plugins, pluginServers } from './plugins.ts';
-import { moveKeptHeaders, secretsKeychain } from './secrets.ts';
+import { secretsKeychain } from './secrets.ts';
 import { Selections } from './selection.ts';
 import { finishApiKey } from './setup-tools.ts';
 import { askFolders, Setup } from './setup.ts';
 import { placeShippedSkills } from './shipped-skills.ts';
 import { Store } from './store.ts';
-import { traceConfig, Traces } from './telemetry.ts';
 import { pluginServerEntry, ToolPermissions } from './tool-permissions.ts';
 import { claudeHistoryFile } from './transcription-eval.ts';
 import { wordsFor } from './words/index.ts';
@@ -60,7 +56,6 @@ const base = `http://127.0.0.1:${config.port}`;
 
 const store = new Store(join(config.dataDir, 'jarvis.sqlite'), { defaultLanguage: await macLanguage() });
 placeShippedSkills(store);
-await moveKeptHeaders(store, legacyHeaderSecrets, secretsKeychain);
 const memory = openMemory();
 
 function openMemory(): Memory {
@@ -192,30 +187,19 @@ async function startPi(): Promise<Harness> {
     openUrl: async (url) => (await macOpen(url)).ok,
   });
 }
-const inbox = new Inbox({ store, changed: () => conversations.broadcastAll({ type: 'inbox' }) });
-const traceTo = traceConfig(process.env, BUILD ?? undefined);
-const traces = traceTo ? new Traces(traceTo) : null;
-if (traces) console.error(`[meow] sending each turn's trace to ${traces.origin}`);
 const conversations = new Conversations({
   store,
   harness,
   mcpUrl: `${base}/mcp`,
   actionTimeoutMs: config.actionTimeoutMs,
-  traces,
   memoryLog: new MemoryLog({
     write: ({ speaker, text, conversation }) =>
       memory.log({ kind: 'message', speaker, text, client: 'meow', conversation }),
     cleared: (conversation) => memory.log({ kind: 'cleared', conversation }),
   }),
-  inbox,
   finishForm: async (after, typed, w) => {
     if (after.kind !== 'api-key') {
-      return finishExtensionForm(
-        { store, secrets: secretsKeychain, legacy: legacyHeaderSecrets, oauth },
-        after,
-        typed,
-        w,
-      );
+      return finishExtensionForm({ store, secrets: secretsKeychain, oauth }, after, typed, w);
     }
     return (await finishApiKey({ setup, keychain }, typed)) ? null : w.setup.apiKeyNotKept;
   },
@@ -248,8 +232,6 @@ const app = createApp({
   conversations,
   frames: new Frames(store),
   works,
-  inbox,
-  traces,
   clientToken,
   port: config.port,
   vocabulary: store,

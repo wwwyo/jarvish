@@ -11,8 +11,6 @@ function talking(answers: (SendResult | Error)[] = []) {
   const sight: Looking = { card: null, pointer: null };
   const pointer: { screen: ScreenPoint | null } = { screen: null };
   const done = { aborts: 0 };
-  const reactions: string[] = [];
-  const timings: unknown[] = [];
   let warmed = 0;
   const clock = { now: 1_000 };
   const voice = { listening: true };
@@ -35,13 +33,9 @@ function talking(answers: (SendResult | Error)[] = []) {
     unsent: (text) => {
       unsent.push(text);
     },
-    react: (emoji) => {
-      reactions.push(emoji);
-    },
     warm: () => {
       warmed += 1;
     },
-    timing: (timing) => timings.push(timing),
   });
   let seq = 0;
   const event = (e: Record<string, unknown>) => {
@@ -58,8 +52,6 @@ function talking(answers: (SendResult | Error)[] = []) {
     done,
     event,
     clock,
-    reactions,
-    timings,
     voice,
     warmed: () => warmed,
   };
@@ -77,44 +69,6 @@ describe('talking by voice', () => {
     await talk.heard('hi again');
     expect(sent).toEqual(['hi again']);
     expect(unsent).toEqual(['hi again']);
-  });
-
-  it('nods for a turn Meow answered with a reaction', async () => {
-    const { talk, reactions, event } = talking();
-    await talk.heard('ok');
-    event({ type: 'reaction', turnId: 't1', emoji: '👍' });
-    event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
-    expect(reactions).toEqual(['👍']);
-  });
-
-  it('nods for a reaction that comes before the turn is named, and not for a turn it never saw start', async () => {
-    const { talk, reactions, event } = talking();
-    event({ type: 'reaction', turnId: 'typed', emoji: '🙏' });
-    event({ type: 'reaction', turnId: 't1', emoji: '👍' });
-    expect(reactions).toEqual([]);
-    await talk.heard('ok');
-    expect(reactions).toEqual(['👍']);
-  });
-
-  it('nods for a reaction to typed words, but not to a turn replayed from before the panel opened or while muted', () => {
-    const { reactions, event, voice } = talking();
-    event({ type: 'turn-start', turnId: 'old', text: 'ok', at: '2020-01-01T00:00:00.000Z' });
-    event({ type: 'reaction', turnId: 'old', emoji: '🙏' });
-    event({ type: 'turn-start', turnId: 'typed', text: 'ok', at: new Date().toISOString() });
-    event({ type: 'reaction', turnId: 'typed', emoji: '👍' });
-    voice.listening = false;
-    event({ type: 'turn-start', turnId: 'muted', text: 'ok', at: new Date().toISOString() });
-    event({ type: 'reaction', turnId: 'muted', emoji: '🎉' });
-    expect(reactions).toEqual(['👍']);
-  });
-
-  it('nods in the turn whose question the words answered', async () => {
-    const { talk, reactions, event } = talking([{ answered: 'a1', choice: '1' }]);
-    event({ type: 'action', turnId: 'typed', actionId: 'a1' });
-    event({ type: 'action-closed', actionId: 'a1', choice: '1', by: 'message' });
-    await talk.heard('the first');
-    event({ type: 'reaction', turnId: 'typed', emoji: '👍' });
-    expect(reactions).toEqual(['👍']);
   });
 
   it('sends "stop" as words to the turn at work: Meow stops it itself', async () => {
@@ -142,7 +96,7 @@ describe('talking by voice', () => {
   });
 
   it('joins words said right after a turn silence ended, before Meow answered, and drops the turn sent', async () => {
-    const { talk, sent, done, event, clock, reactions } = talking([
+    const { talk, sent, done, event, clock } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
     ]);
@@ -154,10 +108,7 @@ describe('talking by voice', () => {
     await talk.heard('何がある？');
     expect(sent).toEqual(['今日の予定は', '今日の予定は何がある？']);
     expect(done.aborts).toBe(1);
-    event({ type: 'reaction', turnId: 't1', emoji: '🙏' });
     event({ type: 'turn-end', turnId: 't1', reason: 'aborted' });
-    event({ type: 'reaction', turnId: 't2', emoji: '👍' });
-    expect(reactions).toEqual(['👍']);
   });
 
   it('joins words said again after a turn Smart Turn was sure of on a new line, so Meow answers once', async () => {
@@ -219,7 +170,7 @@ describe('talking by voice', () => {
     expect(sent).toEqual(['ペット開いて', 'ペット開いて\n設定']);
   });
 
-  it('joins however long the answer takes, and sends new words alone once Meow has shown words, reacted, acted or asked', async () => {
+  it('joins however long the answer takes, and sends new words alone once Meow has shown words, acted or asked', async () => {
     const shown = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
@@ -266,16 +217,6 @@ describe('talking by voice', () => {
     expect(acted.sent).toEqual(['ペット開いて', '大きく']);
     expect(acted.done.aborts).toBe(0);
 
-    const reacted = talking([
-      { turnId: 't1', seq: 1 },
-      { turnId: 't2', seq: 3 },
-    ]);
-    await reacted.talk.heard('ありがとう');
-    reacted.event({ type: 'reaction', turnId: 't1', emoji: '👍' });
-    reacted.talk.talking();
-    await reacted.talk.heard('またね');
-    expect(reacted.sent).toEqual(['ありがとう', 'またね']);
-
     const asked = talking([{ turnId: 't1', seq: 1 }, { answered: 'a1', choice: 'yes' } as SendResult]);
     await asked.talk.heard('消して');
     asked.event({ type: 'action', turnId: 't1', actionId: 'a1' });
@@ -304,44 +245,12 @@ describe('answering sooner', () => {
     event({ type: 'cleared' });
     expect(warmed()).toBe(3);
   });
-
-  it('times a voice turn from its closing to its first words, once', async () => {
-    const { talk, timings, event, clock } = talking();
-    await talk.heard('こんにちは', {
-      timing: { closed: 700, waited: 600, transcribed: 90, checked: 30 },
-      complete: true,
-    });
-    clock.now += 1_000;
-    event({ type: 'text-delta', turnId: 't1', text: 'こんにちは。' });
-    clock.now += 10;
-    event({ type: 'text-delta', turnId: 't1', text: '元気です。' });
-    event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
-    expect(timings).toEqual([
-      {
-        turnId: 't1',
-        closed: 700,
-        waited: 600,
-        transcribed: 90,
-        checked: 30,
-        complete: true,
-        sent: 50,
-        firstWords: 1_050,
-      },
-    ]);
-  });
-
-  it('times a voice turn that never wrote as far as it went', async () => {
-    const { talk, timings, event } = talking();
-    await talk.heard('これをやって');
-    event({ type: 'turn-end', turnId: 't1', reason: 'failed' });
-    expect(timings).toEqual([{ turnId: 't1', sent: 50 }]);
-  });
 });
 
 describe('the card the owner looks at', () => {
-  const card: EdgeCard = { kind: 'inbox', id: 'i-0000000a' };
-  const other: EdgeCard = { kind: 'inbox', id: 'i-0000000b' };
-  const third: EdgeCard = { kind: 'inbox', id: 'i-0000000c' };
+  const card: EdgeCard = { kind: 'past', id: 'p1' };
+  const other: EdgeCard = { kind: 'past', id: 'p2' };
+  const third: EdgeCard = { kind: 'past', id: 'p3' };
 
   it('goes with the words as it was when the owner began to talk, and stays with words joined to them', async () => {
     const { talk, sent, looked, sight, event, clock } = talking([

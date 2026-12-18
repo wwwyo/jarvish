@@ -41,7 +41,7 @@ describe('what a step is doing, in a few words', () => {
 
   it('leaves the tools that draw on the panel out of the steps', () => {
     expect(drawsOnPanel('mcp__screen__frame_add')).toBe(true);
-    expect(drawsOnPanel('mcp__conversation__conversation_react')).toBe(true);
+    expect(drawsOnPanel('mcp__conversation__conversation_clear')).toBe(false);
     expect(drawsOnPanel('mcp__mac__get_window_state')).toBe(false);
     expect(drawsOnPanel('frame_add')).toBe(false);
   });

@@ -1429,24 +1429,6 @@ button.context {
   animation: fade-in 180ms var(--ease-out);
 }
 
-.notch-line-reaction {
-  display: inline-block;
-  margin-left: 6px;
-  animation: reaction-pop 360ms var(--ease-out) both;
-}
-
-@keyframes reaction-pop {
-  0% {
-    opacity: 0;
-    transform: scale(0.4);
-  }
-
-  60% {
-    opacity: 1;
-    transform: scale(1.18);
-  }
-}
-
 .notch-line[data-active] .notch-line-words {
   color: var(--notch-text);
 }
@@ -1542,26 +1524,6 @@ button.context {
   transition:
     transform 120ms var(--ease-out),
     background-color 180ms ease;
-}
-
-.notch-signal[data-state="reacted"] .notch-bar {
-  animation: signal-nod 900ms var(--ease-out) both;
-  animation-delay: calc((2 - var(--index)) * (2 - var(--index)) * 18ms);
-}
-
-@keyframes signal-nod {
-  0%,
-  100% {
-    --rest: 0.18;
-  }
-
-  28% {
-    --rest: 0.8;
-  }
-
-  55% {
-    --rest: 0.22;
-  }
 }
 
 .notch-signal[data-state="answering"] .notch-bar {
@@ -1692,10 +1654,6 @@ button.context {
   .notch-signal,
   .notch-signal .notch-bar,
   .notch-line-reaction,
-  .notch .said-reaction {
-    animation: none !important;
-  }
-
   .notch-bar,
   .notch-signal[data-ring] .notch-bar {
     transition: none;
@@ -1850,11 +1808,6 @@ button.context {
 
 .notch .type-box::-webkit-scrollbar {
   display: none;
-}
-
-.notch .said-owner[data-reacted] {
-  position: relative;
-  margin-bottom: 12px;
 }
 
 .notch .said-reaction {
@@ -2539,17 +2492,6 @@ html[data-window="actions"] .actions-beside button:focus-visible {
 
 .rows[data-look="plain"] .row-end[data-quiet] {
   color: var(--notch-quiet);
-}
-
-.inbox-item-body {
-  max-height: 320px;
-  margin: 0;
-  overflow-y: auto;
-  color: var(--notch-quiet);
-  font-size: 13px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .edge-halo:has(> .edge-beside) {

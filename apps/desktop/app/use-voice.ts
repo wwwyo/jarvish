@@ -5,11 +5,11 @@ import type { Language } from '@meow/shared/language.ts';
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { muteTone, reactTone } from './chime.ts';
+import { muteTone } from './chime.ts';
 import { MuteAfterReply } from './mute-after.ts';
-import { HEARD_HOLD_MS, REACTED_HOLD_MS, retryDelay } from './notch.ts';
+import { HEARD_HOLD_MS, retryDelay } from './notch.ts';
 import { store, stored } from './storage.ts';
-import { type HeardTiming, Talk } from './voice-talk.ts';
+import { Talk } from './voice-talk.ts';
 import { readHeard } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import { wrapperFetch } from './wrapper-link.ts';
@@ -30,7 +30,6 @@ export interface Voice {
   hearing: string | null;
   talking: boolean;
   heard: boolean;
-  reacted: boolean;
 }
 
 const VOCABULARY_EVERY_MS = 30_000;
@@ -64,11 +63,9 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     hearing: null,
     talking: false,
     heard: false,
-    reacted: false,
   });
   const turns = useRef(0);
   const wordsAt = useRef(0);
-  const stoppedAt = useRef<number | null>(null);
   const latest = useRef(inputs);
   latest.current = inputs;
   const mutedNow = useRef(voice.muted);
@@ -81,13 +78,11 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     clearTimeout(ownerTimer.current);
     talk.current?.settled();
   };
-  const reactedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const setTalking = (talking: boolean) => setVoice((now) => (now.talking === talking ? now : { ...now, talking }));
   useEffect(
     () => () => {
       clearTimeout(talkTimer.current);
       clearTimeout(heardTimer.current);
-      clearTimeout(reactedTimer.current);
       clearTimeout(ownerTimer.current);
     },
     [],
@@ -117,17 +112,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       latest.current.onUnsent(text, looking, images);
     },
     listening: () => link.current !== null,
-    react: () => {
-      reactTone();
-      clearTimeout(reactedTimer.current);
-      setVoice((now) => ({ ...now, reacted: true }));
-      reactedTimer.current = setTimeout(
-        () => setVoice((now) => (now.reacted ? { ...now, reacted: false } : now)),
-        REACTED_HOLD_MS,
-      );
-    },
     warm: () => void latest.current.client?.warm().catch(() => undefined),
-    timing: (timing) => void latest.current.client?.timing(timing).catch(() => undefined),
   });
   const muteAfter = useRef<MuteAfterReply | null>(null);
   muteAfter.current ??= new MuteAfterReply({ mute: () => controls.setMuted(true) });
@@ -249,7 +234,6 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
             } else if (heard.type === 'stopped') {
               clearTimeout(ownerTimer.current);
               ownerTimer.current = setTimeout(ownerDone, OWNER_DONE_MS);
-              stoppedAt.current = performance.now();
               talk.current?.stopped();
               clearTimeout(talkTimer.current);
               talkTimer.current = setTimeout(() => setTalking(false), TALK_HOLD_MS);
@@ -287,15 +271,10 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
             } else if (heard.type === 'backchannel' || heard.type === 'missed') heardAll();
             if (heard.type === 'turn') {
               const turn = ++turns.current;
-              const turnAt = performance.now();
-              const timing: HeardTiming = { waited: heard.waited, transcribed: heard.transcribed };
-              if (stoppedAt.current !== null) timing.closed = turnAt - stoppedAt.current;
-              stoppedAt.current = null;
               const looking = talk.current?.took() ?? null;
               const pointing = talk.current?.pointingAtStop() ?? null;
               void Promise.resolve(
                 talk.current?.heard(heard.text, {
-                  timing: { ...timing, checked: performance.now() - turnAt },
                   complete: heard.complete,
                   looking,
                   pointing,

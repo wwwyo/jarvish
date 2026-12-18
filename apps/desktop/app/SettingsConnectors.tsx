@@ -459,7 +459,7 @@ function ServerPage({
   const source: ServerSource = server ? 'added' : 'plugin';
   const allowed = server?.allowed ?? plugin?.allowed ?? [];
   const all = allowed.includes(ALL_TOOLS);
-  const headers = [...Object.keys(server?.headers ?? {}), ...(server?.secretHeaders ?? [])];
+  const headers = Object.keys(server?.headers ?? {});
   const signIn = server?.signedInAt
     ? 'signed-in'
     : server?.signIn === 'needed' || (inside !== 'reading' && 'signIn' in inside)

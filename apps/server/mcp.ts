@@ -1,6 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import { z } from 'zod';
 
 import type { Always } from './always.ts';
 import type { AppBridge } from './app-calls.ts';
@@ -13,9 +12,7 @@ import { type DebugSettings, registerDebugTools, type RestartPlace } from './deb
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import { registerFrameTools } from './frame-tools.ts';
 import type { Frames } from './frames.ts';
-import { type Inbox, registerInboxTools } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
-import type { LegacyHeaderSecrets } from './legacy-header-secrets.ts';
 import type { McpOAuth } from './mcp-oauth.ts';
 import type { MemorySetup } from './memory/routes.ts';
 import { registerMemoryTools } from './memory/tools.ts';
@@ -44,17 +41,6 @@ const COMPACT_ANSWERS: Record<CompactRequest, string> = {
 
 export const MUTE_TOOL = 'microphone_mute';
 
-export const REACT_TOOL = 'conversation_react';
-
-export const REACTED = 'Reacted. Words written after this are not shown.';
-
-export const DEFAULT_REACTION = '👍';
-
-export function isEmoji(text: string): boolean {
-  const graphemes = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)];
-  return graphemes.length === 1 && /\p{Extended_Pictographic}/u.test(text);
-}
-
 export interface McpDeps {
   conversations: Conversations;
   frames: Frames;
@@ -63,7 +49,6 @@ export interface McpDeps {
   extensions: ExtensionsStore;
   oauth: McpOAuth;
   skillsFolder?: string;
-  legacyHeaderSecrets?: LegacyHeaderSecrets;
   secrets?: SecretsKeychain | undefined;
   control?: ControlSetup;
   passes?: Passes;
@@ -75,7 +60,6 @@ export interface McpDeps {
   setup?: SetupRouteOptions;
   works?: Works;
   memory?: MemorySetup;
-  inbox?: Inbox;
 }
 
 export type Passes = Pick<Control, 'passed'>;
@@ -194,11 +178,7 @@ function buildServer(
   return server;
 }
 
-function registerConversationTools(
-  server: McpServer,
-  { conversations, works, inbox }: McpDeps,
-  conversationId: string,
-): void {
+function registerConversationTools(server: McpServer, { conversations, works }: McpDeps, conversationId: string): void {
   server.registerTool(
     CLEAR_TOOL,
     {
@@ -258,42 +238,7 @@ function registerConversationTools(
     },
   );
 
-  server.registerTool(
-    REACT_TOOL,
-    {
-      title: "React to the user's words without replying",
-      description: "Answers the user's last words with one emoji instead of words.",
-      inputSchema: { emoji: z.string().optional() },
-    },
-    async ({ emoji }) => {
-      const reaction = emoji?.trim() || DEFAULT_REACTION;
-      if (!isEmoji(reaction)) {
-        return {
-          content: [{ type: 'text' as const, text: 'Give one emoji, such as 👍.' }],
-          isError: true,
-        };
-      }
-      const reacted = await conversations.react(conversationId, reaction);
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: reacted ? REACTED : 'There are no words of the user to react to now.',
-          },
-        ],
-        ...(reacted ? {} : { isError: true }),
-      };
-    },
-  );
-
   if (works) registerWorkTools(server, { works, conversationId });
-  if (inbox) {
-    registerInboxTools(server, {
-      inbox,
-      turn: () => conversations.turnNow(conversationId),
-      userTurn: () => conversations.userTurn(conversationId),
-    });
-  }
 }
 
 function registerMacTools(
@@ -324,7 +269,6 @@ function registerSettingsTools(
     extensions,
     oauth,
     skillsFolder,
-    legacyHeaderSecrets,
     secrets,
     debug,
     language,
@@ -366,7 +310,6 @@ function registerSettingsTools(
     actionForm: (request, after) => conversations.actionFormFromTool(conversationId, request, after),
     words: () => conversations.words(),
     skillsFolder,
-    ...(legacyHeaderSecrets ? { legacy: legacyHeaderSecrets } : {}),
     ...(secrets ? { secrets } : {}),
     ...(pluginServers ? { pluginServers } : {}),
     oauth,

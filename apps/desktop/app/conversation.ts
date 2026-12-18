@@ -11,7 +11,7 @@ export type Part =
   | { type: 'frame'; frameId: string; title: string };
 
 export type Item =
-  | { kind: 'user'; id: string; text: string; images?: string[]; reaction?: string }
+  | { kind: 'user'; id: string; text: string; images?: string[] }
   | { kind: 'assistant'; id: string; turnId: string | null; parts: Part[]; failed: boolean }
   | { kind: 'notice'; id: string; notice: NoticeKind; message: string; url?: string };
 
@@ -176,23 +176,6 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
           },
         ],
       };
-    case 'reaction': {
-      const start = state.items.findIndex((item) => item.kind === 'user' && item.id === `u-${event.turnId}`);
-      if (start < 0) return next;
-      let at = start;
-      for (let index = state.items.length - 1; index > start; index--) {
-        if (state.items[index]?.kind === 'user') {
-          at = index;
-          break;
-        }
-      }
-      return {
-        ...next,
-        items: state.items.map((item, index) =>
-          index === at && item.kind === 'user' ? { ...item, reaction: event.emoji } : item,
-        ),
-      };
-    }
     case 'cleared':
       return {
         ...next,

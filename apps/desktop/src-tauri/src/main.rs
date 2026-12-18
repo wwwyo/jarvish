@@ -54,18 +54,6 @@ const PANEL_MAX: (f64, f64) = (720.0, 900.0);
 const SHELL_WAIT: Duration = Duration::from_secs(5);
 const PATH_MARK: &str = "__MEOW_PATH__";
 const END_MARK: &str = "__MEOW_END__";
-const OTEL_VARS: [&str; 10] = [
-    "OTEL_EXPORTER_OTLP_ENDPOINT",
-    "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
-    "OTEL_EXPORTER_OTLP_HEADERS",
-    "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
-    "OTEL_EXPORTER_OTLP_PROTOCOL",
-    "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL",
-    "OTEL_SERVICE_NAME",
-    "OTEL_RESOURCE_ATTRIBUTES",
-    "OTEL_SDK_DISABLED",
-    "OTEL_TRACES_EXPORTER",
-];
 const LINK_HOSTS: &[&str] = &["claude.ai", "claude.com", "console.anthropic.com"];
 
 #[derive(Serialize)]
@@ -335,7 +323,6 @@ fn listening(port: u16) -> bool {
 #[derive(Debug, Default, PartialEq)]
 struct LoginShell {
     path: Option<OsString>,
-    otel: Vec<(String, String)>,
 }
 
 #[cfg(unix)]
@@ -394,32 +381,13 @@ fn login_shell() -> LoginShell {
 }
 
 fn shell_script() -> String {
-    let mut script = format!("printf '%s' {PATH_MARK}\"$PATH\"{PATH_MARK}");
-    for name in OTEL_VARS {
-        script.push_str(&format!("; printf '{name}=%s\\000' \"${name}\""));
-    }
-    script.push_str(&format!("; printf '%s' {END_MARK}"));
-    script
+    format!("printf '%s' {PATH_MARK}\"$PATH\"{PATH_MARK}; printf '%s' {END_MARK}")
 }
 
 fn said(output: &str) -> LoginShell {
-    let path = marked_path(output).map(OsString::from);
-    let otel = output
-        .find(PATH_MARK)
-        .and_then(|start| {
-            let rest = &output[start + PATH_MARK.len()..];
-            let after = &rest[rest.find(PATH_MARK)? + PATH_MARK.len()..];
-            Some(&after[..after.find(END_MARK)?])
-        })
-        .map(|vars| {
-            vars.split('\0')
-                .filter_map(|pair| pair.split_once('='))
-                .filter(|(name, value)| OTEL_VARS.contains(name) && !value.is_empty())
-                .map(|(name, value)| (name.to_owned(), value.to_owned()))
-                .collect()
-        })
-        .unwrap_or_default();
-    LoginShell { path, otel }
+    LoginShell {
+        path: marked_path(output).map(OsString::from),
+    }
 }
 
 fn marked_path(output: &str) -> Option<&str> {
@@ -496,11 +464,6 @@ fn start_wrapper() -> io::Result<Child> {
             command
         }
     };
-    for (name, value) in &login.otel {
-        if env::var_os(name).is_none() {
-            command.env(name, value);
-        }
-    }
     command
         .env("PATH", env::join_paths(&path).map_err(io::Error::other)?)
         .env("MEOW_APP_PID", std::process::id().to_string())
@@ -713,24 +676,12 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_opentelemetry_variables_after_the_path() {
-        let printed = format!(
-            "Welcome!\n{PATH_MARK}/usr/bin{PATH_MARK}OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.test\0OTEL_SERVICE_NAME=\0OTEL_EXPORTER_OTLP_HEADERS=a=b,c=d\0HOME=/x\0{END_MARK}"
-        );
+    fn reads_the_path_between_its_marks() {
+        let printed = format!("Welcome!\n{PATH_MARK}/usr/bin{PATH_MARK}{END_MARK}");
         assert_eq!(
             said(&printed),
             LoginShell {
                 path: Some(OsString::from("/usr/bin")),
-                otel: vec![
-                    (
-                        "OTEL_EXPORTER_OTLP_ENDPOINT".to_owned(),
-                        "https://collector.test".to_owned()
-                    ),
-                    (
-                        "OTEL_EXPORTER_OTLP_HEADERS".to_owned(),
-                        "a=b,c=d".to_owned()
-                    ),
-                ],
             }
         );
         assert_eq!(said("nothing"), LoginShell::default());
@@ -738,17 +689,10 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn asks_the_login_shell_for_its_path_and_opentelemetry_variables() {
-        unsafe { std::env::set_var("OTEL_SERVICE_NAME", "meow-test") };
+    fn asks_the_login_shell_for_its_path() {
         let login = super::login_shell();
-        unsafe { std::env::remove_var("OTEL_SERVICE_NAME") };
         let path = login.path.expect("the login shell said its PATH");
         assert!(std::env::split_paths(&path).any(|dir| dir.is_absolute()));
-        assert!(
-            login
-                .otel
-                .contains(&("OTEL_SERVICE_NAME".to_owned(), "meow-test".to_owned()))
-        );
     }
 
     #[test]

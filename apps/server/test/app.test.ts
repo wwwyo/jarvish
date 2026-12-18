@@ -2,7 +2,6 @@ import { type ActionRequest, ALLOW, DENY } from '@meow/shared/action.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { permissionOptions } from '../answers.ts';
-import { OTEL_RELAY_PATH } from '../telemetry.ts';
 import { ja } from '../words/index.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
@@ -516,7 +515,7 @@ describe('a conversation', () => {
     const say = async (text: string, key: string, card?: unknown) =>
       (await post(s, '/conversations/c1/messages', { text, key, card })).json();
 
-    expect(await say('許可', 'k2', { kind: 'inbox', id: 'i-0000000a' })).toMatchObject({ added: true });
+    expect(await say('許可', 'k2', { kind: 'past', id: 'p-none' })).toMatchObject({ added: true });
     expect(await say('明日の天気は？', 'k3', { kind: 'action', id: cities })).toMatchObject({ added: true });
     expect(harness.added.at(-1)).toBe(
       '明日の天気は？\n\n[Meow] The user has open beside the list the card waiting for their answer: "どこに泊まりますか？" ("東京", "大阪"). Their words did not pick an option; it is answered on the card.',
@@ -698,7 +697,7 @@ describe('short words heard by the voice', () => {
 });
 
 describe('every route needs the client token', () => {
-  const open = new Set(['/health', OTEL_RELAY_PATH]);
+  const open = new Set(['/health']);
 
   it('refuses each route that is not open to all without the token', async () => {
     current = setup(new FakeHarness());

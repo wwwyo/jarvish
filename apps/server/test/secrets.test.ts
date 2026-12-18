@@ -5,10 +5,10 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { Extensions, McpServerEntry } from '../extensions.ts';
+import type { McpServerEntry } from '../extensions.ts';
 import { withSecrets } from '../mcp-client.ts';
-import { headersScript, launcherScripts, movedName, moveKeptHeaders, runScript, writeLaunchers } from '../secrets.ts';
-import { fakeLegacyHeaderSecrets, fakeSecrets } from './helpers.ts';
+import { headersScript, launcherScripts, runScript, writeLaunchers } from '../secrets.ts';
+import { fakeSecrets } from './helpers.ts';
 
 const folders: string[] = [];
 afterEach(() => {
@@ -122,77 +122,5 @@ describe('the secrets kept in Meow', () => {
     expect(await secrets.save('KEY', 'two\nlines')).toBe(false);
     expect(await secrets.remove('KEY')).toBe(true);
     expect(kept.has('KEY')).toBe(false);
-  });
-});
-
-describe('header values typed before secrets', () => {
-  function store(entries: McpServerEntry[]) {
-    const extensions: Extensions = { mcpServers: entries, plugins: [], skills: [] };
-    return {
-      extensions: () => extensions,
-      setMcpServer: (entry: McpServerEntry) => {
-        extensions.mcpServers = extensions.mcpServers.map((each) => (each.name === entry.name ? entry : each));
-      },
-      setSecret: (kept: { name: string; setAt: number }) => {
-        extensions.secrets = [...(extensions.secrets ?? []).filter((each) => each.name !== kept.name), kept];
-      },
-    };
-  }
-
-  it('become secrets named after the server and the header, once', async () => {
-    const old = fakeLegacyHeaderSecrets();
-    const { secrets, kept } = fakeSecrets();
-    old.kept.set('team-notes', JSON.stringify({ Authorization: 'Bearer old', 'X-Key': 'k' }));
-    const s = store([
-      {
-        name: 'team-notes',
-        type: 'http',
-        url: 'https://notes.example/mcp',
-        headers: { 'X-Team': 't' },
-        secretHeaders: ['Authorization', 'X-Key'],
-        secretsAt: 1,
-      },
-      { name: 'plain', type: 'http', url: 'https://plain.example/mcp', headers: {} },
-    ]);
-    expect(await moveKeptHeaders(s, old.legacy, secrets)).toEqual(['team-notes']);
-    expect(s.extensions().mcpServers[0]).toEqual({
-      name: 'team-notes',
-      type: 'http',
-      url: 'https://notes.example/mcp',
-      headers: {
-        'X-Team': 't',
-        Authorization: placeholder('TEAM_NOTES_AUTHORIZATION'),
-        'X-Key': placeholder('TEAM_NOTES_X_KEY'),
-      },
-    });
-    expect(kept.get('TEAM_NOTES_AUTHORIZATION')).toBe('Bearer old');
-    expect(s.extensions().secrets?.map((each) => each.name)).toEqual(['TEAM_NOTES_AUTHORIZATION', 'TEAM_NOTES_X_KEY']);
-    expect(old.kept.has('team-notes')).toBe(false);
-    expect(await moveKeptHeaders(s, old.legacy, secrets)).toEqual([]);
-  });
-
-  it('stay as they were when they cannot be moved', async () => {
-    const old = fakeLegacyHeaderSecrets();
-    const failing = fakeSecrets({ failSave: true });
-    old.kept.set('notes', JSON.stringify({ Authorization: 'Bearer old' }));
-    const entry: McpServerEntry = {
-      name: 'notes',
-      type: 'http',
-      url: 'https://notes.example/mcp',
-      headers: {},
-      secretHeaders: ['Authorization'],
-      secretsAt: 1,
-    };
-    const s = store([entry]);
-    expect(await moveKeptHeaders(s, old.legacy, failing.secrets)).toEqual([]);
-    expect(s.extensions().mcpServers[0]).toEqual(entry);
-    expect(old.kept.has('notes')).toBe(true);
-  });
-
-  it('take a name of their own', () => {
-    expect(movedName('notes', 'Authorization', new Set())).toBe('NOTES_AUTHORIZATION');
-    expect(movedName('notes', 'Authorization', new Set(['NOTES_AUTHORIZATION']))).toBe('NOTES_AUTHORIZATION_2');
-    expect(movedName('9to5', 'X-Key', new Set())).toBe('MCP_9TO5_X_KEY');
-    expect(movedName('meow-team', 'X-Key', new Set())).toBe('MCP_MEOW_TEAM_X_KEY');
   });
 });

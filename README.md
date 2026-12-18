@@ -41,8 +41,8 @@ To keep Accessibility allowed across builds, run `bun run signing:setup` once. T
 ## Where your keys go
 
 - **Claude**: Meow signs in as your own Claude Code does. If you pick an Anthropic API key instead, it is kept only in the macOS Keychain.
-- **Secrets**: keys you keep in Meow (Settings > Secrets, or when Meow asks on a card) live only in the macOS Keychain. An MCP server's settings or a frame's fetch names one as `${NAME}`.
-- **Optional services**: Pi and OpenTelemetry take their keys from environment variables (the model provider's own variable, `OTEL_EXPORTER_OTLP_HEADERS`). Meow reads the OpenTelemetry ones from your login shell. It gets Pi's only when you open it from a shell that exports it, not from the Finder or at login.
+- **Secrets**: keys you keep in Meow (Settings > Secrets, or when Meow asks on a card) live only in the macOS Keychain. An MCP server's settings name one as `${NAME}`.
+- **Pi**: Pi takes its key from the model provider's own environment variable. Meow gets it only when you open it from a shell that exports it, not from the Finder or at login.
 
 ## License
 

@@ -12,12 +12,9 @@ import type { Snapshot } from './control/snapshot.ts';
 import type { ActionClosedBy, ContextDetail, LiveEvent, MeowEvent, PastAction, StoredEvent } from './events.ts';
 import { type AfterForm, type FinishForm, readStandingForms, STANDING_FORMS, type StandingForm } from './forms.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
-import { type Inbox, inboxCardNote, inboxNote, type Turn } from './inbox.ts';
 import { PlainReplies } from './plain-text.ts';
 import { shortWords } from './short-words.ts';
 import type { Store } from './store.ts';
-import type { Traces } from './telemetry.ts';
-import { type PanelTiming, TurnTimings } from './timings.ts';
 import { type Words, wordsFor } from './words/index.ts';
 
 const CONVERSATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -34,11 +31,9 @@ export interface ConversationsOptions {
   harness: Harness;
   mcpUrl: string;
   actionTimeoutMs?: number;
-  traces?: Traces | null;
   memoryLog?: { observe(conversationId: string, event: MeowEvent): void };
   now?: () => number;
   finishForm?: FinishForm;
-  inbox?: Inbox;
 }
 
 interface OpenAction {
@@ -84,7 +79,6 @@ interface Live {
   heard: string | null;
   compactAfter: string | null;
   said: string | null;
-  reacted: string | null;
 }
 
 type Listener = (event: StoredEvent | LiveEvent) => void;
@@ -108,7 +102,6 @@ export class Conversations {
   readonly #lives = new Map<string, Live>();
   readonly #byMcpToken = new Map<string, string>();
   #closed = false;
-  readonly #apartActions = new Map<string, Map<string, OpenAction>>();
   readonly #standing = new Map<string, Standing>();
   readonly #finishForm: FinishForm | undefined;
   #actionCount = 0;
@@ -119,10 +112,8 @@ export class Conversations {
   readonly #statuses = new Map<string, string>();
   readonly #notices = new Map<string, Map<string, StoredEvent>>();
   #tools = 0;
-  readonly #timings: TurnTimings;
   readonly #memoryLog: ConversationsOptions['memoryLog'];
   readonly #now: () => number;
-  readonly #inbox: Inbox | undefined;
 
   constructor(options: ConversationsOptions) {
     this.#store = options.store;
@@ -130,11 +121,9 @@ export class Conversations {
     this.#harness = options.harness;
     this.#mcpUrl = options.mcpUrl;
     this.#actionTimeoutMs = options.actionTimeoutMs ?? 120_000;
-    this.#timings = new TurnTimings({ traces: options.traces ?? null, harness: options.harness.name });
     this.#memoryLog = options.memoryLog;
     this.#now = options.now ?? Date.now;
     this.#finishForm = options.finishForm;
-    this.#inbox = options.inbox;
     for (const form of readStandingForms(this.#store.setting(STANDING_FORMS))) {
       this.#actionCount += 1;
       this.#standing.set(form.actionId, {
@@ -160,7 +149,6 @@ export class Conversations {
     } = {},
   ): Promise<SendResult> {
     if (!this.#store.takeMessage(conversationId, key)) return Promise.resolve({ duplicate: true });
-    const received = this.#timings.now();
     const images = from.images ?? [];
     return this.#enqueue(conversationId, async (): Promise<SendResult> => {
       let taken = false;
@@ -182,14 +170,8 @@ export class Conversations {
         }
         if (live.turnId && live.clearAfter !== live.turnId && live.session.add) {
           const turnId = live.turnId;
-          this.#sawCard(conversationId, looking.card);
-          const added = this.#withInbox(
-            conversationId,
-            turnId,
-            this.#withLooking(conversationId, from.prompt ?? text, looking),
-          );
-          if (await live.session.add(turnId, added.text, promptImages(images)).catch(() => false)) {
-            added.told();
+          const added = this.#withLooking(conversationId, from.prompt ?? text, looking);
+          if (await live.session.add(turnId, added, promptImages(images)).catch(() => false)) {
             taken = true;
             live.heard = turnId;
             if (live.turnId === turnId) this.#noteSnapshot(conversationId, turnId, from.snapshot ?? null);
@@ -198,9 +180,8 @@ export class Conversations {
           }
         }
         if (live.turnId) await this.#stop(conversationId, live);
-        const begun = await this.#begin(conversationId, live, text, received, undefined, looking, images, from.prompt, {
+        const begun = await this.#begin(conversationId, live, text, undefined, looking, images, from.prompt, {
           snapshot: from.snapshot ?? null,
-          spoken: from.voice === true,
         });
         taken = begun.handed;
         return { turnId: begun.turnId, seq: begun.seq };
@@ -229,7 +210,7 @@ export class Conversations {
     const live = await this.#ensureLive(conversationId);
     const turnId = live.turnId;
     if (turnId === null) {
-      const { handed } = await this.#begin(conversationId, live, text, this.#timings.now(), from);
+      const { handed } = await this.#begin(conversationId, live, text, from);
       if (!handed) throw new Error('The conversation did not take the report.');
       return 'told';
     }
@@ -242,12 +223,11 @@ export class Conversations {
     conversationId: string,
     from: Live,
     text: string,
-    received: number,
     source?: TurnFrom,
     looking: Looking = LOOKING_AT_NOTHING,
     images: readonly SentImage[] = [],
     prompt: string = text,
-    { snapshot, spoken = false }: { snapshot: Snapshot | null; spoken?: boolean } = { snapshot: null },
+    { snapshot }: { snapshot: Snapshot | null } = { snapshot: null },
   ): Promise<{ turnId: string; seq: number; handed: boolean }> {
     let live = from;
     if (live.clearAfter !== null || live.clearOwed) {
@@ -266,25 +246,15 @@ export class Conversations {
       ...thumbs(images),
       ...source,
     });
-    this.#timings.start(turnId, conversationId, received, live.session.running === false, spoken);
     try {
-      const sent = source
-        ? { text, told: () => undefined }
-        : this.#withInbox(conversationId, turnId, this.#lookingFrom(conversationId, prompt, looking));
-      await live.session.send(turnId, sent.text, promptImages(images));
-      sent.told();
-      this.#timings.handed(turnId, live.session.resumeId);
+      const sent = source ? text : this.#withLooking(conversationId, prompt, looking);
+      await live.session.send(turnId, sent, promptImages(images));
       this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
       return { turnId, seq, handed: true };
     } catch (error) {
       this.#failTurn(conversationId, live, turnId, error);
       return { turnId, seq, handed: false };
     }
-  }
-
-  #lookingFrom(conversationId: string, text: string, looking: Looking): string {
-    this.#sawCard(conversationId, looking.card);
-    return this.#withLooking(conversationId, text, looking);
   }
 
   #noteSnapshot(conversationId: string, turnId: string, snapshot: Snapshot | null): void {
@@ -303,10 +273,6 @@ export class Conversations {
     return note === null || note === '' ? text : `${text}\n\n${note}`;
   }
 
-  #sawCard(conversationId: string, card: EdgeCard | null): void {
-    if (card?.kind === 'inbox') this.#inbox?.seen(card.id, { conversationId, epoch: this.#epoch(conversationId) });
-  }
-
   #cardNote(conversationId: string, card: EdgeCard | null): string | null {
     switch (card?.kind) {
       case undefined:
@@ -316,39 +282,11 @@ export class Conversations {
         const open = live && this.#openActions(conversationId, live).find(([actionId]) => actionId === card.id);
         return open ? actionCardNote(open[1].request) : null;
       }
-      case 'inbox': {
-        const item = this.#inbox?.get(card.id);
-        return item ? inboxCardNote(item, this.#now()) : null;
-      }
       case 'past': {
         const past = this.pastActions(conversationId).find((action) => action.actionId === card.id);
         return past ? pastCardNote(past) : null;
       }
     }
-  }
-
-  #withInbox(conversationId: string, turnId: string, text: string): { text: string; told: () => void } {
-    const untouched = { text, told: () => undefined };
-    if (!this.#inbox) return untouched;
-    const turn = { conversationId, epoch: this.#epoch(conversationId), turnId };
-    const digest = this.#inbox.digest(turn);
-    const note = digest ? inboxNote(digest.items, this.#now()) : null;
-    if (!digest || note === null) return untouched;
-    return { text: text === '' ? note : `${text}\n\n${note}`, told: digest.told };
-  }
-
-  #epoch(conversationId: string): string {
-    return this.#store.lastEvent(conversationId, ['cleared'])?.at ?? '';
-  }
-
-  turnNow(conversationId: string): Turn | null {
-    const turnId = this.#lives.get(conversationId)?.turnId ?? null;
-    return turnId === null ? null : { conversationId, epoch: this.#epoch(conversationId), turnId };
-  }
-
-  userTurn(conversationId: string): string | null {
-    const live = this.#lives.get(conversationId);
-    return live && live.turnId !== null && live.heard === live.turnId ? live.turnId : null;
   }
 
   broadcastAll(event: LiveEvent): number {
@@ -362,25 +300,9 @@ export class Conversations {
     this.#append(conversationId, event);
   }
 
-  async actionApart(conversationId: string, request: ActionRequest): Promise<string | null> {
-    if (this.#closed) return null;
-    return (await this.#action(conversationId, this.#apart(conversationId), null, request)).choice;
-  }
-
-  #apart(conversationId: string): Map<string, OpenAction> {
-    this.#store.ensureConversation(conversationId, this.#harness.name);
-    let actions = this.#apartActions.get(conversationId);
-    if (!actions) {
-      actions = new Map();
-      this.#apartActions.set(conversationId, actions);
-    }
-    return actions;
-  }
-
   #waitingOnOwner(conversationId: string, live: Live | undefined): boolean {
     return (
       (live?.actions.size ?? 0) > 0 ||
-      (this.#apartActions.get(conversationId)?.size ?? 0) > 0 ||
       [...this.#standing.values()].some((form) => form.conversationId === conversationId && form.waiting !== null)
     );
   }
@@ -398,10 +320,6 @@ export class Conversations {
       if (live.tools !== this.#tools) live = await this.#restart(conversationId, live, true);
       live.session.warm?.();
     }).catch(() => undefined);
-  }
-
-  panelTiming(timing: PanelTiming): void {
-    this.#timings.panel(timing);
   }
 
   clear(conversationId: string): Promise<void> {
@@ -459,8 +377,6 @@ export class Conversations {
       await live.session.close().catch(() => undefined);
     }
     await this.#harness.forget?.(conversationId).catch(() => undefined);
-    for (const action of Array.from(this.#apartActions.get(conversationId)?.values() ?? []))
-      action.settle(null, 'abort');
     this.#store.forgetHarnessSessions(conversationId);
     this.#statuses.delete(conversationId);
     this.#snapshots.delete(conversationId);
@@ -481,10 +397,7 @@ export class Conversations {
     values?: Record<string, unknown>,
   ): Promise<boolean> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
-    const action =
-      this.#standingIn(conversationId, actionId) ??
-      this.#apartActions.get(conversationId)?.get(actionId) ??
-      live?.actions.get(actionId);
+    const action = this.#standingIn(conversationId, actionId) ?? live?.actions.get(actionId);
     if (!action?.request.options.some((option) => option.id === choice)) return false;
     const sent = formValues(action.request, choice, values);
     if (sent === null) return false;
@@ -704,15 +617,6 @@ export class Conversations {
     else this.#store.setSetting(STANDING_FORMS, JSON.stringify(kept));
   }
 
-  async react(conversationId: string, emoji: string): Promise<boolean> {
-    const live = await this.#live.get(conversationId);
-    const turnId = live?.turnId ?? null;
-    if (!live || turnId === null || live.heard !== turnId) return false;
-    this.#append(conversationId, { type: 'reaction', turnId, emoji });
-    live.reacted = turnId;
-    return true;
-  }
-
   async saidInTurn(conversationId: string): Promise<boolean> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     if (!live?.turnId) return true;
@@ -731,8 +635,6 @@ export class Conversations {
   async close(): Promise<void> {
     this.#closed = true;
     for (const form of this.#standing.values()) clearTimeout(form.timer);
-    for (const actions of this.#apartActions.values())
-      for (const action of Array.from(actions.values())) action.settle(null, 'abort');
     const lives = await Promise.allSettled(this.#live.values());
     this.#live.clear();
     this.#byMcpToken.clear();
@@ -785,7 +687,6 @@ export class Conversations {
       heard: null,
       compactAfter: null,
       said: null,
-      reacted: null,
     };
     this.#lives.set(conversationId, live);
     this.#byMcpToken.set(mcpToken, conversationId);
@@ -804,8 +705,6 @@ export class Conversations {
         },
         action: async (request) => (await this.#action(conversationId, live.actions, live.turnId, request)).choice,
         actionForm: (request) => this.#action(conversationId, live.actions, live.turnId, request),
-        measuring: () => this.#timings.on,
-        timing: (turnId, timing) => this.#timings.harness(turnId, timing),
       });
     } catch (error) {
       this.#lives.delete(conversationId);
@@ -823,14 +722,7 @@ export class Conversations {
   }
 
   #fromHarness(conversationId: string, live: Live, event: HarnessEvent): void {
-    if (
-      (event.type === 'text-delta' || event.type === 'text-end' || event.type === 'snippet') &&
-      event.turnId === live.reacted
-    )
-      return;
     if (event.type === 'text-delta' && /\S/.test(event.text)) live.said = event.turnId;
-    if (event.type === 'text-delta') this.#timings.words(event.turnId);
-    else if (event.type === 'tool' && event.phase === 'start') this.#timings.step(event.turnId);
     let compact = false;
     if (event.type === 'turn-end') {
       if (event.turnId !== live.turnId) return;
@@ -907,11 +799,7 @@ export class Conversations {
       const open = form.waiting ? this.#standingIn(conversationId, form.actionId) : undefined;
       return open ? [[form.actionId, open]] : [];
     });
-    const open: [string, Answering][] = [
-      ...live.actions.entries(),
-      ...(this.#apartActions.get(conversationId)?.entries() ?? []),
-      ...waiting,
-    ];
+    const open: [string, Answering][] = [...live.actions.entries(), ...waiting];
     return open.toSorted(([, a], [, b]) => a.order - b.order);
   }
 
@@ -983,9 +871,8 @@ export class Conversations {
           break;
       }
     }
-    const working = this.#apartActions.get(conversationId);
     for (const actionId of actions) {
-      if (!working?.has(actionId) && !this.#standing.has(actionId))
+      if (!this.#standing.has(actionId))
         this.#append(conversationId, { type: 'action-closed', actionId, choice: null, by: 'abort' });
     }
     if (turnId !== null) this.#append(conversationId, { type: 'turn-end', turnId, reason: 'aborted' });
@@ -998,7 +885,6 @@ export class Conversations {
 
   #append(conversationId: string, event: MeowEvent): StoredEvent {
     if (event.type === 'turn-start') this.#notices.delete(conversationId);
-    if (event.type === 'turn-end') this.#timings.end(event.turnId, event.reason);
     const noticeKey = event.type === 'notice' ? JSON.stringify([event.kind, event.message, event.url ?? null]) : null;
     if (noticeKey !== null) {
       const shown = this.#notices.get(conversationId)?.get(noticeKey);

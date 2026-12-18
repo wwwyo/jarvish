@@ -3,7 +3,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Instant;
 
 use hearing::{Event, Listener, ModelInfo, ModelStore, Transcribe};
 use serde::Serialize;
@@ -24,21 +23,10 @@ pub enum Heard {
     Ready,
     Started,
     Stopped,
-    Words {
-        text: String,
-    },
-    Turn {
-        text: String,
-        complete: bool,
-        waited: u32,
-        transcribed: u32,
-    },
-    Missed {
-        message: String,
-    },
-    Failed {
-        message: String,
-    },
+    Words { text: String },
+    Turn { text: String, complete: bool },
+    Missed { message: String },
+    Failed { message: String },
 }
 
 enum Message {
@@ -591,8 +579,6 @@ impl Session {
                         continue;
                     }
                     let complete = end.probability.is_some();
-                    let waited = (end.silence_secs * 1000.0).round() as u32;
-                    let transcribing = Instant::now();
                     let whole = self.transcriber.whole_turns();
                     if !whole && !end.rest.is_empty() && self.phrase(&end.rest) {
                         heard.push(Heard::Words {
@@ -615,16 +601,10 @@ impl Session {
                     } else {
                         Ok(self.words_so_far())
                     };
-                    let transcribed = transcribing.elapsed().as_millis() as u32;
                     self.forget();
                     match words {
                         Ok(text) if text.trim().is_empty() => {}
-                        Ok(text) => heard.push(Heard::Turn {
-                            text,
-                            complete,
-                            waited,
-                            transcribed,
-                        }),
+                        Ok(text) => heard.push(Heard::Turn { text, complete }),
                         Err(message) => heard.push(Heard::Missed { message }),
                     }
                 }
@@ -829,14 +809,17 @@ mod tests {
             .take(audio([speech(40), silence(26)].concat()))
             .unwrap();
         assert_eq!(
-            untimed(heard),
+            heard,
             [
                 Heard::Started,
                 Heard::Stopped,
                 Heard::Words {
                     text: "ふどきの予算".into()
                 },
-                turn("ふどきの予算")
+                Heard::Turn {
+                    text: "ふどきの予算".into(),
+                    complete: true,
+                }
             ]
         );
         assert_eq!(*hints.lock().unwrap(), ["風土記。"]);
@@ -905,7 +888,13 @@ mod tests {
         let heard = session.take(audio(silence(26))).unwrap();
         let at = |wanted: fn(&Heard) -> bool| heard.iter().position(wanted).unwrap();
         assert!(at(|h| matches!(h, Heard::Words { .. })) < at(|h| matches!(h, Heard::Turn { .. })));
-        assert_eq!(untimed(heard).last(), Some(&turn("final words")));
+        assert_eq!(
+            heard.last(),
+            Some(&Heard::Turn {
+                text: "final words".into(),
+                complete: true,
+            })
+        );
         assert_eq!(*ends.lock().unwrap(), 1);
         assert!(session.take(audio(silence(20))).unwrap().is_empty());
     }
@@ -982,7 +971,13 @@ mod tests {
         assert!(!paused.iter().any(|h| matches!(h, Heard::Turn { .. })));
         assert_eq!(asked.len(), 1, "{asked:?}");
         assert!(asked[0] >= 50 * WINDOW, "{asked:?}");
-        assert_eq!(untimed(ended).last(), Some(&turn("全部の言葉")));
+        assert_eq!(
+            ended.last(),
+            Some(&Heard::Turn {
+                text: "全部の言葉".into(),
+                complete: true,
+            })
+        );
     }
 
     #[test]
@@ -997,7 +992,14 @@ mod tests {
                     _ => None,
                 })
                 .expect("words shown");
-            assert_eq!(untimed(ended).last(), Some(&turn(shown)), "{whole:?}");
+            assert_eq!(
+                ended.last(),
+                Some(&Heard::Turn {
+                    text: shown,
+                    complete: true,
+                }),
+                "{whole:?}"
+            );
         }
     }
 
@@ -1062,30 +1064,6 @@ mod tests {
         Heard::Words { text: text.into() }
     }
 
-    fn turn(text: impl Into<String>) -> Heard {
-        Heard::Turn {
-            text: text.into(),
-            complete: true,
-            waited: 0,
-            transcribed: 0,
-        }
-    }
-
-    fn untimed(heard: Vec<Heard>) -> Vec<Heard> {
-        heard
-            .into_iter()
-            .map(|h| match h {
-                Heard::Turn { text, complete, .. } => Heard::Turn {
-                    text,
-                    complete,
-                    waited: 0,
-                    transcribed: 0,
-                },
-                other => other,
-            })
-            .collect()
-    }
-
     #[test]
     fn the_voice_log_keeps_what_the_turn_model_said_about_each_pause() {
         let dir = std::env::temp_dir().join(format!("meow-listen-log-{}", std::process::id()));
@@ -1134,12 +1112,15 @@ mod tests {
             .take(audio([speech(40), silence(26)].concat()))
             .unwrap();
         assert_eq!(
-            untimed(heard),
+            heard,
             [
                 Heard::Started,
                 Heard::Stopped,
                 words("今日の予定は何がある？"),
-                turn("今日の予定は何がある？")
+                Heard::Turn {
+                    text: "今日の予定は何がある？".into(),
+                    complete: true,
+                }
             ]
         );
         assert_eq!(*calls.lock().unwrap(), 2);
@@ -1154,7 +1135,13 @@ mod tests {
         let heard = session
             .take(audio([speech(40), silence(26)].concat()))
             .unwrap();
-        assert_eq!(untimed(heard).last(), Some(&turn("What's on today?")));
+        assert_eq!(
+            heard.last(),
+            Some(&Heard::Turn {
+                text: "What's on today?".into(),
+                complete: true,
+            })
+        );
     }
 
     #[test]
@@ -1169,12 +1156,15 @@ mod tests {
             .take(audio([speech(40), silence(26)].concat()))
             .unwrap();
         assert_eq!(
-            untimed(heard),
+            heard,
             [
                 Heard::Started,
                 Heard::Stopped,
                 words("予定は"),
-                turn("今日の予定は？")
+                Heard::Turn {
+                    text: "今日の予定は？".into(),
+                    complete: true,
+                }
             ]
         );
         assert_eq!(*calls.lock().unwrap(), 3);
@@ -1189,7 +1179,13 @@ mod tests {
         let heard = session
             .take(audio([speech(40), silence(26)].concat()))
             .unwrap();
-        assert_eq!(untimed(heard).last(), Some(&turn("予定は")));
+        assert_eq!(
+            heard.last(),
+            Some(&Heard::Turn {
+                text: "予定は".into(),
+                complete: true,
+            })
+        );
     }
 
     #[test]
@@ -1232,10 +1228,8 @@ mod tests {
             json(Heard::Turn {
                 text: "hi".into(),
                 complete: true,
-                waited: 820,
-                transcribed: 140,
             }),
-            r#"{"type":"turn","text":"hi","complete":true,"waited":820,"transcribed":140}"#
+            r#"{"type":"turn","text":"hi","complete":true}"#
         );
         assert_eq!(json(words("hi")), r#"{"type":"words","text":"hi"}"#);
         assert_eq!(

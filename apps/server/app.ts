@@ -22,22 +22,17 @@ import { debugWorks, secretValues } from './debug-works.ts';
 import { debugRoutes, type DebugSettings, type RestartPlace } from './debug.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
-import { FrameFetch, frameFetchBody } from './frame-fetch.ts';
 import type { Frames } from './frames.ts';
-import { type Inbox, inboxRoutes } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
-import type { LegacyHeaderSecrets } from './legacy-header-secrets.ts';
 import type { Inspect } from './mcp-inspect.ts';
 import { isSignInNeeded, type McpOAuth, signInNotice } from './mcp-oauth.ts';
 import { handleMcp, type Passes } from './mcp.ts';
 import { memoryRoutes, type MemorySetup } from './memory/routes.ts';
-import { type SecretsKeychain, secretsKeychain } from './secrets.ts';
+import type { SecretsKeychain } from './secrets.ts';
 import { selectionAnswerBody, Selections } from './selection.ts';
 import { ledger, type LedgerDeps, ledgerRoutes } from './setting-ledger.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
-import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH, type Traces } from './telemetry.ts';
-import { panelTimingBody } from './timings.ts';
 import { claudeHistoryFile, EvalFolder, evalRoutes, type SentenceSources } from './transcription-eval.ts';
 import { dropWord, keepWord, renameWord, type VocabularyStore } from './vocabulary.ts';
 import { wordsFor } from './words/index.ts';
@@ -61,15 +56,12 @@ export interface AppOptions {
   memory?: MemorySetup;
   setup?: SetupRouteOptions;
   inspect?: Inspect;
-  legacyHeaderSecrets?: LegacyHeaderSecrets;
   secrets?: SecretsKeychain;
   pluginServers?: PluginServerRoutes;
   oauth: McpOAuth;
-  traces?: Traces | null;
   assistant?: AssistantNames;
   debug?: RestartPlace & { settings: DebugSettings; sentences?: SentenceSources };
   works?: Works;
-  inbox?: Inbox;
 }
 
 const edgeCardSchema = z.object({ kind: z.enum(EDGE_CARD_KINDS), id: z.string().min(1).max(100) });
@@ -101,10 +93,8 @@ const answerBody = z.object({
   values: z.record(z.string().min(1).max(100), z.string().max(MAX_FIELD_VALUE)).optional(),
 });
 const codeBody = z.object({ code: z.string().min(1).max(512) });
-const MAX_FRAME_BODY = 256_000;
 const MAX_SELECTION_BODY = 64_000;
 const MAX_APP_ANSWER = MAX_IMAGE_BASE64 + 64_000;
-const MAX_TRACE_BODY = 4_000_000;
 
 export function createApp(options: AppOptions): Hono {
   const { conversations, frames, clientToken, port } = options;
@@ -112,13 +102,6 @@ export function createApp(options: AppOptions): Hono {
   const origins = new Set(options.allowedOrigins);
   const appCalls = new AppBridge(conversations);
   const selections = options.selections ?? new Selections(conversations);
-  const frameFetch = new FrameFetch({
-    frame: (conversationId, frameId) => frames.get(conversationId, frameId),
-    ...(options.setup ? { reads: options.setup.setup.frameReads } : {}),
-    action: (conversationId, request) => conversations.actionApart(conversationId, request),
-    readSecret: (name) => (options.secrets ?? secretsKeychain).read(name),
-    words: () => wordsFor(options.language.language()),
-  });
   const { oauth } = options;
   oauth.listen((ended) => {
     conversations.broadcastAll({ type: 'extensions' });
@@ -148,7 +131,6 @@ export function createApp(options: AppOptions): Hono {
       extensions: options.extensions,
       oauth,
       skillsFolder: options.skillsFolder,
-      legacyHeaderSecrets: options.legacyHeaderSecrets,
       secrets: options.secrets,
       control: options.control,
       ...(options.passes ? { passes: options.passes } : {}),
@@ -160,22 +142,9 @@ export function createApp(options: AppOptions): Hono {
       ...(options.setup ? { setup: options.setup } : {}),
       ...(options.works ? { works: options.works } : {}),
       ...(options.memory ? { memory: options.memory } : {}),
-      ...(options.inbox ? { inbox: options.inbox } : {}),
     }),
   );
   app.all('/mcp/:role', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
-
-  app.post(OTEL_RELAY_PATH, async (c) => {
-    const token = c.req.header(OTEL_RELAY_HEADER);
-    if (!token || conversations.conversationForMcpToken(token) === null) return c.text('unauthorized', 401);
-    if (!options.traces) return c.text('no collector', 404);
-    const body = await boundedJson(c.req.raw, MAX_TRACE_BODY);
-    if (!body || typeof body !== 'object' || !Array.isArray((body as { resourceSpans?: unknown }).resourceSpans)) {
-      return c.text('bad traces', 400);
-    }
-    void options.traces.forward(JSON.stringify(body));
-    return c.json({});
-  });
 
   app.get('/mcp-oauth/:name/headers', async (c) => {
     const token = bearerOf(c.req.header('authorization'));
@@ -247,7 +216,6 @@ export function createApp(options: AppOptions): Hono {
       options.language,
       options.inspect,
       options.pluginServers,
-      options.legacyHeaderSecrets,
       options.skillsFolder,
       options.secrets,
       oauth,
@@ -291,25 +259,6 @@ export function createApp(options: AppOptions): Hono {
     });
   }
   if (options.memory) app.route('/memory', memoryRoutes(options.memory));
-
-  for (const path of ['/inbox', '/inbox/*']) {
-    app.use(
-      path,
-      cors({
-        origin: (origin) => (origins.has(origin) ? origin : null),
-        allowMethods: ['GET', 'POST'],
-        allowHeaders: ['authorization', 'content-type'],
-        maxAge: 600,
-      }),
-    );
-    app.use(path, async (c, next) => {
-      const token = bearerOf(c.req.header('authorization'));
-      if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
-      if (!options.inbox) return c.text('not here', 404);
-      await next();
-    });
-  }
-  if (options.inbox) app.route('/inbox', inboxRoutes(options.inbox));
 
   for (const path of ['/settings', '/settings/*']) {
     app.use(
@@ -524,15 +473,6 @@ export function createApp(options: AppOptions): Hono {
     return frame === null ? c.text('no such frame', 404) : c.json({ title: frame.title, html: frame.html });
   });
 
-  app.post('/conversations/:id/frames/:frameId/fetch', async (c) => {
-    const frameId = c.req.param('frameId');
-    if (!FRAME_ID.test(frameId)) return c.text('no such frame', 404);
-    const parsed = frameFetchBody.safeParse(await boundedJson(c.req.raw, MAX_FRAME_BODY));
-    if (!parsed.success) return c.text('bad request', 400);
-    const fetched = await frameFetch.fetch(c.req.param('id'), frameId, parsed.data);
-    return fetched === null ? c.text('no such frame', 404) : c.json(fetched);
-  });
-
   app.get('/conversations/:id/past-actions', (c) => c.json({ actions: conversations.pastActions(c.req.param('id')) }));
 
   app.get('/conversations/:id/models', (c) => c.json(conversations.models(c.req.param('id'))));
@@ -554,13 +494,6 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/warm', (c) => {
     conversations.warm(c.req.param('id'));
     return c.body(null, 202);
-  });
-
-  app.post('/conversations/:id/timings', async (c) => {
-    const parsed = panelTimingBody.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.text('bad timing', 400);
-    conversations.panelTiming(parsed.data);
-    return c.body(null, 204);
   });
 
   app.post('/conversations/:id/abort', async (c) => {

@@ -2,23 +2,19 @@ import { FRAME } from '@meow/shared/desktop.ts';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 
-import type { FrameFetcher } from './frame-bridge.ts';
 import { iframeDocument, loadRuntime } from './frame-document.ts';
-import { fetchInIframe, IFRAME, saidInIframe } from './frame-iframe.ts';
+import { saidInIframe } from './frame-iframe.ts';
 
-const MAX_FETCHING = 8;
 const FIRST_HEIGHT = 120;
 const MAX_HEIGHT = 20_000;
 
 interface Props {
-  frameId: string;
   title: string;
   html: string;
-  fetch: FrameFetcher | null;
   onSay: (text: string) => void;
 }
 
-export function Frame({ frameId, title, html, fetch, onSay }: Props) {
+export function Frame({ title, html, onSay }: Props) {
   const iframe = useRef<HTMLIFrameElement>(null);
   const latest = useRef({ onSay });
   latest.current = { onSay };
@@ -37,8 +33,6 @@ export function Frame({ frameId, title, html, fetch, onSay }: Props) {
 
   useEffect(() => {
     if (doc === null) return;
-    let fetching = 0;
-
     const onMessage = (event: MessageEvent) => {
       const target = iframe.current?.contentWindow;
       if (!target || event.source !== target) return;
@@ -49,25 +43,12 @@ export function Frame({ frameId, title, html, fetch, onSay }: Props) {
       if (data[FRAME.readyKey] === true) target.postMessage({ [FRAME.documentKey]: doc }, '*');
       const value = data.meowFrameHeight;
       if (typeof value === 'number' && Number.isFinite(value)) setHeight(Math.min(MAX_HEIGHT, Math.ceil(value)));
-      const asked = fetchInIframe(data);
-      if (asked !== null) {
-        const answer = (fetched: unknown) => target.postMessage({ [IFRAME.fetched]: fetched }, '*');
-        if (!fetch) answer({ id: asked.id, error: 'This frame cannot reach Meow.' });
-        else if (fetching >= MAX_FETCHING) answer({ id: asked.id, error: 'Too many requests at once.' });
-        else {
-          fetching += 1;
-          void fetch(frameId, asked).then((fetched) => {
-            fetching -= 1;
-            iframe.current?.contentWindow?.postMessage({ [IFRAME.fetched]: fetched }, '*');
-          });
-        }
-      }
       const said = saidInIframe(data, navigator.userActivation?.isActive === true);
       if (said !== null) latest.current.onSay(said);
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [doc, frameId, fetch]);
+  }, [doc]);
 
   return (
     <figure className="frame">

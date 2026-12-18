@@ -1,4 +1,4 @@
-export const EDGE_CARD_KINDS = ['action', 'inbox', 'past'] as const;
+export const EDGE_CARD_KINDS = ['action', 'past'] as const;
 
 export type EdgeCardKind = (typeof EDGE_CARD_KINDS)[number];
 

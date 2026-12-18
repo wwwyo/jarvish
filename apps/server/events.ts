@@ -70,7 +70,6 @@ export type MeowEvent =
   | { type: 'snippet'; turnId: string; text: string }
   | { type: 'frame'; turnId: string | null; frameId: string; title: string }
   | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string; label?: string }
-  | { type: 'reaction'; turnId: string; emoji: string }
   | { type: 'status'; model: ModelInfo | null; context: ContextUse | null }
   | ({
       type: 'action';
@@ -93,7 +92,6 @@ export type LiveEvent =
   | { type: 'setting'; key: SettingKey }
   | { type: 'app-call'; callId: string; call: AppCall }
   | { type: 'selection-call'; callId: string; call: SelectionCall }
-  | { type: 'inbox' }
   | { type: 'extensions' };
 
 export interface AddedServer {
@@ -101,8 +99,6 @@ export interface AddedServer {
   type: 'http' | 'sse' | 'stdio';
   url?: string;
   headers?: Record<string, string>;
-  secretHeaders?: string[];
-  secretsAt?: number;
   command?: string;
   args?: string[];
   env?: string[];

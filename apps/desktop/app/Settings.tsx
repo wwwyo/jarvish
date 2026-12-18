@@ -1,22 +1,10 @@
 import { Tabs, TabsList, TabsPanel, TabsTab, TabsTabIcon } from '@ui-sdk/react/tabs';
-import {
-  Bot,
-  Brain,
-  Ear,
-  KeyRound,
-  ListChecks,
-  type LucideIcon,
-  Plug,
-  SlidersHorizontal,
-  SpellCheck,
-  Wrench,
-} from 'lucide-react';
+import { Bot, Brain, Ear, KeyRound, type LucideIcon, Plug, SlidersHorizontal, SpellCheck, Wrench } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Messages, useMessages } from './i18n/index.ts';
 import { takeAskedSection } from './settings-open.ts';
 import { AgentSection } from './SettingsAgent.tsx';
-import { AllowedSection } from './SettingsAllowed.tsx';
 import { ConnectorsSection } from './SettingsConnectors.tsx';
 import { DebugSection } from './SettingsDebug.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
@@ -46,12 +34,6 @@ const SECTIONS: Section[] = [
     icon: Bot,
     title: 'agentTitle',
     render: ({ connection }, shown) => <AgentSection connection={connection} shown={shown} />,
-  },
-  {
-    id: 'allowed',
-    icon: ListChecks,
-    title: 'allowedTitle',
-    render: ({ connection }, shown) => <AllowedSection connection={connection} shown={shown} />,
   },
   {
     id: 'memory',

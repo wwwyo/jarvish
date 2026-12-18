@@ -105,32 +105,8 @@ describe('the setup routes', () => {
       harness: 'claude-code',
       auth: 'subscription',
       permissionMode: 'auto',
-      frameReads: [],
       apiKey: { available: true, stored: false },
     });
-  });
-
-  it('lists the frame reads always allowed, and takes each back', async () => {
-    const { s, setup: made } = start();
-    made().frameReads.add({
-      frame: 'f-0000abcd',
-      title: 'Pull requests',
-      host: 'api.github.com',
-    });
-    expect(await (await request(s, '/setup')).json()).toMatchObject({
-      frameReads: [{ frame: 'f-0000abcd', title: 'Pull requests', host: 'api.github.com' }],
-    });
-    const removeRead = (read: unknown) =>
-      request(s, '/setup/frame-reads', { method: 'DELETE', body: JSON.stringify(read) });
-    expect((await removeRead({ frame: 'f-0000ffff', title: 'Pull requests', host: 'api.github.com' })).status).toBe(
-      404,
-    );
-    expect(
-      await (await removeRead({ frame: 'f-0000abcd', title: 'Pull requests', host: 'api.github.com' })).json(),
-    ).toMatchObject({
-      frameReads: [],
-    });
-    expect(made().frameReads.items()).toEqual([]);
   });
 
   it('takes no memory pick: Meow’s memory is its plugin, picked with the plugins', async () => {

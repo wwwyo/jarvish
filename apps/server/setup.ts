@@ -6,8 +6,6 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 
 import type { ClaudeAuth, ClaudeSetup } from './claude-code/harness.ts';
-import { FRAME_READ, type FrameRead, MAX_FRAME_READS } from './frame-fetch.ts';
-import { KeptList } from './kept-list.ts';
 import type { Keychain } from './keychain.ts';
 import type { Plugins } from './plugins.ts';
 
@@ -19,13 +17,11 @@ export interface SettingStore {
 const AUTH = 'claude-auth';
 const ONBOARDED = 'onboarded';
 const PERMISSION_MODE = 'claude-permission-mode';
-const FRAME_READS = 'frame-reads';
 
 export class Setup implements ClaudeSetup {
   readonly #store: SettingStore;
   readonly #permissionMode: PermissionMode;
   readonly #keyKept?: () => Promise<'kept' | 'absent' | 'unknown'>;
-  readonly frameReads: KeptList<FrameRead>;
   #authChanges = 0;
 
   constructor(
@@ -38,7 +34,6 @@ export class Setup implements ClaudeSetup {
     this.#store = store;
     this.#permissionMode = options.permissionMode ?? 'auto';
     this.#keyKept = options.keyKept;
-    this.frameReads = new KeptList(store, FRAME_READS, FRAME_READ, MAX_FRAME_READS, 'drop-oldest');
   }
 
   async check(): Promise<void> {
@@ -132,7 +127,6 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     harness: options.harness,
     auth: setup.auth(),
     permissionMode: setup.permissionMode(),
-    frameReads: setup.frameReads.items(),
     apiKey: { available: keychain.available, stored: await keychain.stored() },
   });
 
@@ -160,13 +154,6 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     const removed = await keychain.remove();
     if (!removed) return c.json({ error: 'not-removed' }, 500);
     if (setup.auth() === 'api-key') setup.setAuth('subscription');
-    return c.json(await answer());
-  });
-
-  app.delete('/frame-reads', async (c) => {
-    const read = FRAME_READ.safeParse(await c.req.json().catch(() => null));
-    if (!read.success) return c.json({ error: 'not-a-read' }, 400);
-    if (!setup.frameReads.remove(read.data)) return c.json({ error: 'no-such-read' }, 404);
     return c.json(await answer());
   });
 

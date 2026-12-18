@@ -14,10 +14,8 @@ import {
   type ExtensionsStore,
   keepsSignIn,
   keptInUrl,
-  keptThrough,
   MAX_SERVERS,
   type McpServerEntry,
-  oldAndKept,
   removeMcpServer,
   removePlugin,
   removeSkill,
@@ -31,7 +29,6 @@ import {
   TOOL_NAME,
 } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
-import { type LegacyHeaderSecrets, legacyHeaderSecrets } from './legacy-header-secrets.ts';
 import { type Inspect, inspectServer } from './mcp-inspect.ts';
 import { isSignInNeeded, type McpOAuth } from './mcp-oauth.ts';
 import { PLUGIN_SERVER_NAME } from './plugins.ts';
@@ -60,7 +57,6 @@ export function settingsRoutes(
   language: LanguageStore,
   inspect: Inspect = (entry) => inspectServer(entry),
   plugin?: PluginServerRoutes,
-  legacy: LegacyHeaderSecrets = legacyHeaderSecrets,
   skillsFolder?: string,
   keychain: SecretsKeychain = secretsKeychain,
   oauth?: McpOAuth,
@@ -113,17 +109,13 @@ export function settingsRoutes(
     if (checked.name !== before.name) return c.json({ error: w.extensions.badServerName }, 400);
     const inUrl = keptInUrl(checked, secrets);
     if (inUrl.length > 0) return c.json({ error: w.extensions.keptInUrl(inUrl) }, 400);
-    const kept = keptThrough(before, checked);
-    let entry: McpServerEntry =
-      kept.length > 0 ? { ...checked, secretHeaders: kept, secretsAt: before.secretsAt ?? 0 } : checked;
-    if (oldAndKept(entry, secrets)) return c.json({ error: w.extensions.oldHeaders(entry.name) }, 409);
+    let entry: McpServerEntry = checked;
     if (before.allowed?.length && samePlace(before, checked)) entry = { ...entry, allowed: before.allowed };
     entry = carrySignIn(before, entry);
     if (!keepsSignIn(before, entry) && oauth && !(await oauth.forget(name.data))) {
       return c.json({ error: w.oauth.notMoved }, 500);
     }
     const change = saveMcpServer(store, entry, w);
-    if (change.ok && kept.length === 0 && before.secretHeaders?.length) await legacy.remove(name.data);
     return c.json(answer(change), change.ok ? 200 : 409);
   });
 
@@ -171,7 +163,6 @@ export function settingsRoutes(
     }
     if (oauth && !(await oauth.forget(name.data))) return c.json({ error: words().oauth.notSignedOut }, 500);
     const change = removeMcpServer(store, name.data, words());
-    if (change.ok) await legacy.remove(name.data);
     return c.json(answer(change), change.ok ? 200 : 404);
   });
 

@@ -4,11 +4,9 @@ import type { Role } from './control/control.ts';
 import { debugInstructions } from './debug.ts';
 import { MEMORY_EDIT_TOOL, MEMORY_READ_TOOL, MEMORY_SEARCH_TOOL } from './memory/tools.ts';
 
-const CONVERSATION = `This conversation with the user, their microphone and their inbox.
-- When the user's own words need no answer, react with conversation_react instead of words. An "ok" that answers your question or lets you go on gets the work, not a reaction.
+const CONVERSATION = `This conversation with the user and their microphone.
 - Clear the conversation (conversation_clear), compact it (conversation_compact) or mute the microphone (microphone_mute) only when the user asks.
-- You run no commands. When a task needs one (gh, git, building an app), say so instead of trying.
-- What waits for the user is in their inbox (inbox_list); a task they put off goes there with inbox_add. An item closes only when the user reacts to it, never because you told it.`;
+- You run no commands. When a task needs one (gh, git, building an app), say so instead of trying.`;
 
 const SCREEN = `Frames shown under your reply. How to use them: the skill meow-screen.
 - Show rather than tell: options, amounts, lists, steps and pictures (how parts fit, a flow, a map, a comparison) go in ${FRAME_ADD_TOOL}, asked for or not. Your text says the point in a sentence.`;

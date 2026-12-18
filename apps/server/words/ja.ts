@@ -6,8 +6,6 @@ export const ja: Words = {
   allow: '許可',
   deny: '許可しない',
   alwaysAllow: '常に許可',
-  frameReadAlways: (title, host) =>
-    `「常に許可」にすると、このフレーム（${title}）からの ${host} の読み取りは、再起動の後も聞かずに通します。アドレスに載せた内容は ${host} に届きます。新しく描いたフレームでは、また聞きます。`,
 
   step: {
     runCommand: (what) => (what ? `コマンドを実行します（${what}）` : 'コマンドを実行します'),
@@ -26,7 +24,6 @@ export const ja: Words = {
     signIn: (method) => `Claude Code の認証を「${method}」にします`,
     removeApiKey: 'Anthropic の API キーをキーチェーンから消し、Claude のサブスクに戻します',
     permissionMode: (mode) => `許可を「${mode}」にします`,
-    frameFetch: (method, host) => `${host} に ${method} を送ります`,
     rewriteSoul: 'SOUL.md を書き換えます',
     alwaysLoad: 'Meow が常に読むものを変えます',
     carryPlugins: 'Meow に持ち込む Claude Code のプラグインを変えます',
@@ -181,8 +178,6 @@ export const ja: Words = {
     tools: 'ツール',
     applied: (done) => `${done}次に話しかけたときから使えます（Meow が起動し直し、会話はそのまま続きます）。`,
     headers: (names) => `ヘッダー: ${names.join(', ')}`,
-    secretHeaders: (names) => `キーチェーンのヘッダー: ${names.join(', ')}`,
-    secretsLetGo: (names) => `\nキーチェーンに入れたヘッダーの値（${names.join(', ')}）は消えます。`,
     noKeychain: 'シークレットを入れるには macOS のキーチェーンが要るので、Mac でだけ使えます。',
     secretNotKept: 'キーチェーンに入れられなかったので、保存していません。',
     secretNotLetGo: 'キーチェーンから消せなかったので、シークレットは残っています。',
@@ -193,8 +188,6 @@ export const ja: Words = {
     secretRemoved: (name) => `シークレット ${name} を消しました。`,
     noSecret: (name) => `シークレット ${name} はありません。`,
     secretInUse: (name, servers) => `${servers.join('、')} が ${name} を使っています。先にそちらを変えてください。`,
-    oldHeaders: (server) =>
-      `${server} には、シークレットより前にキーチェーンへ入れたヘッダーの値が残っています。Meow を起動し直すとシークレットに移るので、そのあとでシークレットを書いてください。`,
     keptInUrl: (names) => `Meow のシークレット（${names.join(', ')}）は url には書けません。ヘッダーに書いてください。`,
     passed: (names) => `渡す環境変数: ${names.join(', ')}`,
     allowed: (what) => `確認なしで使うツール: ${what}`,

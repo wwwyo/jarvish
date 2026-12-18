@@ -85,16 +85,14 @@ describe("Meow's own setup as tools", () => {
   it('lists every setting with its choices, and the sign-in tools only with Claude Code', async () => {
     const { client } = await started();
     const names = (await client.listTools()).tools.map((tool) => tool.name);
-    expect(names).toEqual(
-      expect.arrayContaining(['settings_read', 'setting_set', 'sign_in_set', 'api_key_remove', 'allowed_remove']),
-    );
-    for (const gone of ['language_set', 'effort_set', 'permission_mode_set', 'network_remove', 'network_allow']) {
+    expect(names).toEqual(expect.arrayContaining(['settings_read', 'setting_set', 'sign_in_set', 'api_key_remove']));
+    for (const gone of ['language_set', 'effort_set', 'permission_mode_set', 'network_remove', 'allowed_remove']) {
       expect(names).not.toContain(gone);
     }
     await current?.cleanup();
     const pi = await started('pi');
     const piNames = (await pi.client.listTools()).tools.map((tool) => tool.name);
-    expect(piNames).toEqual(expect.arrayContaining(['settings_read', 'setting_set', 'allowed_remove']));
+    expect(piNames).toEqual(expect.arrayContaining(['settings_read', 'setting_set']));
     expect(piNames).not.toContain('sign_in_set');
     const read = textOf(await pi.client.callTool({ name: 'settings_read', arguments: {} }));
     expect(read).toContain('language: "ja"');
@@ -113,25 +111,6 @@ describe("Meow's own setup as tools", () => {
       arguments: { setting: { key: 'permission_mode', value: 'sometimes' } },
     });
     expect(bad.isError).toBe(true);
-  });
-
-  it('takes a frame read out of what is always allowed', async () => {
-    const { client, owner } = await started();
-    owner.frameReads.add({ frame: 'f-0000abcd', title: 'Weather', host: 'api.example.com' });
-    const read = textOf(await client.callTool({ name: 'settings_read', arguments: {} }));
-    expect(read).not.toContain('sandbox');
-    expect(read).toContain('"Weather" (frame f-0000abcd) from api.example.com');
-    const frame = await client.callTool({
-      name: 'allowed_remove',
-      arguments: { frame: 'f-0000abcd', host: 'api.example.com' },
-    });
-    expect(frame.isError).toBeFalsy();
-    expect(owner.frameReads.items()).toEqual([]);
-    const missing = await client.callTool({
-      name: 'allowed_remove',
-      arguments: { frame: 'f-0000abcd', host: 'api.example.com' },
-    });
-    expect(missing.isError).toBe(true);
   });
 
   it('reads and picks the effort, and refuses one the model does not take', async () => {

@@ -25,7 +25,6 @@ import {
   eventsOf,
   fakeDriver,
   FakeHarness,
-  fakeLegacyHeaderSecrets,
   type RoleClients,
   type Setup,
   setup,
@@ -92,7 +91,6 @@ async function everything(name: 'claude-code' | 'pi' = 'claude-code') {
   harness.onSend = (context, turnId) => context.emit({ type: 'turn-end', turnId, reason: 'completed' });
   current = setup(harness, {
     works: true,
-    inbox: true,
     always: (dir) => new Always({ dataDir: dir, servers: () => [] }),
     memory: (dir, store) => {
       const memory = new Memory(join(dir, 'memory'), { git: false });
@@ -128,7 +126,6 @@ async function everything(name: 'claude-code' | 'pi' = 'claude-code') {
       start: async () => ({ state: 'signed-in' }),
       code: () => true,
     },
-    legacyHeaderSecrets: fakeLegacyHeaderSecrets().legacy,
     control: {
       driver: fakeDriver(),
       ownPids: [],

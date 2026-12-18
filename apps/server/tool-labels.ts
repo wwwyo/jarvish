@@ -1,7 +1,7 @@
 import { connectorName, MAC_MCP, roleTool } from './control/control.ts';
 import type { Words } from './words/index.ts';
 
-const DRAWS = new Set(['mcp__screen__frame_add', 'mcp__conversation__conversation_react']);
+const DRAWS = new Set(['mcp__screen__frame_add']);
 
 export function drawsOnPanel(name: string): boolean {
   return DRAWS.has(name);
