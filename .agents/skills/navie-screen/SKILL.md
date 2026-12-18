@@ -23,4 +23,4 @@ description: How to show things under your reply with frame_add, and how to read
 
 ## What the user points at
 
-- When they mean something in another app ("これ何？" over a page, a message, a button), `get_pointer` gives the front window of another app as Cua Driver read it when they finished speaking, in one call: the text selected in it (`selected`), the text under the pointer (`under`), the rest of the window nearest the pointer (`around`) and a picture of the window. Go by the text first and the picture where the text does not explain it. It reads no window of Navie's own.
+- When they mean something in another app ("これ何？" over a page, a message, a button), `get_pointer` gives the window of another app under the pointer (the front one when the pointer is on none) as Cua Driver read it when they finished speaking, in one call: the text selected in it (`selected`), the text under the pointer (`under`), the rest of the window nearest the pointer (`around`) and a picture of the window. Go by the text first and the picture where the text does not explain it. It reads no window of Navie's own.

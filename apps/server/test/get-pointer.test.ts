@@ -137,7 +137,7 @@ async function looking(screen: Screen, lookPolicy: Decision = 'allow') {
   return { s, harness, send, look, read, selections, selectedIn };
 }
 
-describe('get_pointer: the front window, as Cua Driver read it when the user finished speaking', () => {
+describe('get_pointer: the window under the pointer, else the front one, as Cua Driver read it when the user finished speaking', () => {
   it('reads the front window as the message arrives, and hands it over only when asked', async () => {
     const { harness, send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [NOTES, SAFARI] });
     await send('これ何？', 'k1', true);
@@ -251,9 +251,16 @@ describe('get_pointer: the front window, as Cua Driver read it when the user fin
     expect(text).toContain('Retries are idempotent.');
   });
 
-  it('reads the front window even when the pointer is over a window behind it', async () => {
+  it('reads the window under the pointer even when another window is in front', async () => {
     const behind = { ...NOTES, bounds: { x: 1300, y: 0, width: 400, height: 400 } };
     const { send, look, read } = await looking({ pointer: { x: 1400, y: 100 }, windows: [behind, SAFARI] });
+    await send('これ何？', 'k1', true);
+    expect(read('get_window_state')[0]?.args).toMatchObject({ pid: 5151, window_id: 8 });
+    expect((await look()).content[0]?.text).toContain('"app":"Notes"');
+  });
+
+  it('reads the front window when the pointer is on no window', async () => {
+    const { send, look, read } = await looking({ pointer: { x: 1400, y: 900 }, windows: [NOTES, SAFARI] });
     await send('これ何？', 'k1', true);
     expect(read('get_window_state')[0]?.args).toMatchObject({ pid: 4242, window_id: 7 });
     const text = (await look()).content[0]?.text ?? '';

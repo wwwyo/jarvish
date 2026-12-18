@@ -27,19 +27,48 @@ describe('the window the user meant', () => {
     expect(meant(windows, { x: 10, y: 10 }, [])?.window.window_id).toBe(5);
   });
 
-  it('takes the front window and keeps the pointer, wherever the pointer is', () => {
-    const behind = window(1, 1, { bounds: { x: 600, y: 0, width: 500, height: 500 } });
-    expect(meant([behind, window(2, 2)], { x: 700, y: 10 }, [])).toMatchObject({
+  it('takes the window under the pointer over the front one', () => {
+    const behind = window(1, 1, { title: 'Behind', bounds: { x: 600, y: 0, width: 500, height: 500 } });
+    expect(meant([behind, window(2, 2, { title: 'Front' })], { x: 700, y: 10 }, [])).toMatchObject({
+      window: { window_id: 1 },
+      pointer: { x: 700, y: 10 },
+    });
+  });
+
+  it('takes the front window and keeps the pointer when the pointer is on no window', () => {
+    expect(meant([window(1, 1), window(2, 2)], { x: 700, y: 10 }, [])).toMatchObject({
       window: { window_id: 2 },
       pointer: { x: 700, y: 10 },
     });
   });
 
-  it("takes the front app's titled window over an untitled one above it", () => {
-    const button = window(1, 3, { pid: 7, bounds: { x: 100, y: 100, width: 106, height: 96 } });
-    const document = window(2, 2, { pid: 7, title: 'Untitled' });
-    const other = window(3, 1, { title: 'Elsewhere' });
-    expect(meant([other, document, button], { x: 10, y: 10 }, [])?.window.window_id).toBe(2);
+  const textEdit = (pointer: { x: number; y: number }, front: object = {}) => {
+    const document = window(1, 3, {
+      pid: 7,
+      app_name: 'TextEdit',
+      title: 'note.txt',
+      bounds: { x: 141, y: 64, width: 673, height: 439 },
+    });
+    const writingTools = window(2, 4, {
+      pid: 7,
+      app_name: 'TextEdit',
+      title: '',
+      bounds: { x: 300, y: 110, width: 53, height: 48 },
+    });
+    const other = window(3, 5, { title: 'Elsewhere', bounds: { x: 900, y: 0, width: 500, height: 500 }, ...front });
+    return meant([other, document, writingTools], pointer, [])?.window.window_id;
+  };
+
+  it('reads the document under the pointer, not the Writing Tools button window above it', () => {
+    expect(textEdit({ x: 200, y: 128 })).toBe(1);
+  });
+
+  it('reads the document when the pointer is on the Writing Tools button window itself', () => {
+    expect(textEdit({ x: 320, y: 130 })).toBe(1);
+  });
+
+  it("reads the front app's titled window, not its Writing Tools button window, when the pointer is on no window", () => {
+    expect(textEdit({ x: 1430, y: 880 }, { z_index: 2 })).toBe(1);
   });
 
   it("skips Navie's own windows in front", () => {
