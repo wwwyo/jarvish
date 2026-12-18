@@ -1,5 +1,5 @@
 {
-  "name": "@meow/shared",
+  "name": "@navie/shared",
   "private": true,
   "type": "module",
   "exports": {

@@ -40,21 +40,21 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - run: bun install --frozen-lockfile
       - run: bun run desktop:build
-      - name: The wrapper in Meow.app runs on its own
+      - name: The wrapper in Navie.app runs on its own
         run: |
-          bin="$PWD/apps/desktop/src-tauri/target/release/bundle/macos/Meow.app/Contents/MacOS"
+          bin="$PWD/apps/desktop/src-tauri/target/release/bundle/macos/Navie.app/Contents/MacOS"
           ls -l "$bin"
           "$bin/claude" --version
           "$bin/cua-driver" --version
           "$bin/speech" --version
           { "$bin/fluid" worker "$RUNNER_TEMP/no-model" || true; } | grep '"type":"fatal"'
-          export MEOW_DATA_DIR="$RUNNER_TEMP/meow" MEOW_WORKDIR="$RUNNER_TEMP/work" MEOW_PORT=8790
+          export NAVIE_DATA_DIR="$RUNNER_TEMP/navie" NAVIE_WORKDIR="$RUNNER_TEMP/work" NAVIE_PORT=8790
           cd "$RUNNER_TEMP"
-          "$bin/meow-server" > wrapper.log 2>&1 &
+          "$bin/navie-server" > wrapper.log 2>&1 &
           for _ in $(seq 30); do curl -sf http://127.0.0.1:8790/health && break; sleep 1; done
-          token=$(cat "$MEOW_DATA_DIR/client-token")
+          token=$(cat "$NAVIE_DATA_DIR/client-token")
           curl -sf -H "authorization: Bearer $token" http://127.0.0.1:8790/setup/mac | tee mac.json
           grep -E '"(granted|missing)"' mac.json
-          test -f "$MEOW_DATA_DIR/SOUL.md"
+          test -f "$NAVIE_DATA_DIR/SOUL.md"
           kill %1
           cat wrapper.log

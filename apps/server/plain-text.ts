@@ -1,4 +1,4 @@
-import { isWebAddress, keptLink } from '@meow/shared/links.ts';
+import { isWebAddress, keptLink } from '@navie/shared/links.ts';
 
 import type { HarnessEvent } from './harness.ts';
 

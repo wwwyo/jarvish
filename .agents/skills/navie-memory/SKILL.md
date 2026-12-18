@@ -1,11 +1,11 @@
 ---
-name: meow-memory
+name: navie-memory
 description: How to search, read and add to the user's long-term memory (memory_search, memory_read, memory_edit, memory_import), and where what it holds came from. Read it before answering from the memory or telling the user where something came from.
 ---
 
 # The user's long-term memory
 
-The memory is a folder of Markdown files: MEMORY.md (always in your context), facts (`facts/<name>.md`, one fact each) and the raw log of what was said (`log/<day>.jsonl`). Facts are written only by dreaming, which Meow runs between conversations.
+The memory is a folder of Markdown files: MEMORY.md (always in your context), facts (`facts/<name>.md`, one fact each) and the raw log of what was said (`log/<day>.jsonl`). Facts are written only by dreaming, which Navie runs between conversations.
 
 ## Searching
 

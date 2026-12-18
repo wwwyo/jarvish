@@ -157,10 +157,10 @@ const PLUGIN_DATA = ['$', '{CLAUDE_PLUGIN_DATA}'].join('');
 
 // oxlint-disable-next-line jarvish/no-comments
 /**
- * A plugin's MCP servers, as Meow's mcp.json holds them. Meow's Claude Code runs with --strict-mcp-config, which
+ * A plugin's MCP servers, as Navie's mcp.json holds them. Navie's Claude Code runs with --strict-mcp-config, which
  * also leaves out the MCP servers plugins bring, so the wrapper writes them in itself: from the plugin's .mcp.json
  * (or plugin.json's mcpServers), ${CLAUDE_PLUGIN_ROOT} put in as the plugin's folder and ${CLAUDE_PLUGIN_DATA} as a
- * folder of Meow's own for it. Each is named `plugin_<plugin>_<server>`, as Claude Code names a plugin's server,
+ * folder of Navie's own for it. Each is named `plugin_<plugin>_<server>`, as Claude Code names a plugin's server,
  * so its tools keep the names the plugin's own skills use (mcp__plugin_<plugin>_<server>__<tool>).
  */
 export function pluginMcpServers(dir: string, dataFolder: string): Record<string, unknown> {

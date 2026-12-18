@@ -1,12 +1,12 @@
-import { APP_ID, APP_NAME } from '@meow/shared/desktop.ts';
-import { MAX_IMAGE_BASE64 } from '@meow/shared/images.ts';
+import { APP_ID, APP_NAME } from '@navie/shared/desktop.ts';
+import { MAX_IMAGE_BASE64 } from '@navie/shared/images.ts';
 import { z } from 'zod';
 
 import type { Selection } from '../selection.ts';
 import type { Driver, DriverContent } from './cua.ts';
 import type { Decision } from './policy.ts';
 
-export const SNAPSHOT_SESSION = 'meow/look';
+export const SNAPSHOT_SESSION = 'navie/look';
 export const SNAPSHOT_IMAGE_EDGE = 1600;
 export const MAX_SNAPSHOT_TEXT = 12_000;
 const MAX_ROW_TEXT = 1_000;
@@ -175,10 +175,8 @@ export function meant(
     .sort((a, b) => (b.z_index ?? -1) - (a.z_index ?? -1));
   const own = (window: Listed) =>
     ownPids.includes(window.pid) || OWN_NAMES.includes(window.app_name.trim().toLowerCase());
-  const covering = pointer ? shown.find((window) => contains(window.bounds, pointer)) : undefined;
-  if (covering && !own(covering)) return { window: covering, pointer };
   const front = shown.find((window) => window.layer === 0 && !own(window));
-  return front ? { window: front, pointer: null } : null;
+  return front ? { window: front, pointer } : null;
 }
 
 export function lookedAt(snapshot: ScreenSnapshot): {

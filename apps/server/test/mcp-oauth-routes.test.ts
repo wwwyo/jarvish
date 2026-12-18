@@ -321,7 +321,7 @@ describe('signing in from the conversation', () => {
     await client.close();
   });
 
-  it('lets the sign-in go when Meow gives the server its own Authorization header', async () => {
+  it('lets the sign-in go when Navie gives the server its own Authorization header', async () => {
     const { s, fake, browser, keychain, mcpToken } = await started();
     await s.app.request('/extensions/mcp-servers/linear/sign-in', { method: 'POST', headers: clientHeaders() });
     await finish(fake, browser);

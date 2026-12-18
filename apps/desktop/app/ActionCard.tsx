@@ -1,4 +1,4 @@
-import { type ActionField, DENY, formValues } from '@meow/shared/action.ts';
+import { type ActionField, DENY, formValues } from '@navie/shared/action.ts';
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';

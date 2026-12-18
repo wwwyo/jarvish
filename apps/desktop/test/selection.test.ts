@@ -4,7 +4,7 @@ import { answerSelectionCall } from '../app/selection.ts';
 
 const CALL = { pid: 4242, bounds: { x: 0, y: 25, width: 1280, height: 800 } };
 
-describe('the selection the panel reads for screen_look', () => {
+describe('the selection the panel reads for get_pointer', () => {
   it('answers with the text selected in the window it was asked about', async () => {
     const asked: unknown[] = [];
     const answer = await answerSelectionCall(CALL, async (call) => {

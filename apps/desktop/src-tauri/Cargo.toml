@@ -1,7 +1,7 @@
 [package]
-name = "meow"
+name = "navie"
 version = "0.1.0"
-description = "Meow's panel on the owner's Mac"
+description = "Navie's panel on the owner's Mac"
 edition = "2024"
 rust-version = "1.92"
 publish = false

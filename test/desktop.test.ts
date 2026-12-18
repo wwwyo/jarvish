@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { APP_ID, APP_NAME, EVAL_FILES, WINDOWS } from '@meow/shared/desktop.ts';
+import { APP_ID, APP_NAME, EVAL_FILES, WINDOWS } from '@navie/shared/desktop.ts';
 import { describe, expect, it } from 'vitest';
 
 import capabilities from '../apps/desktop/src-tauri/capabilities/default.json' with { type: 'json' };

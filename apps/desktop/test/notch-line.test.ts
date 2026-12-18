@@ -4,7 +4,7 @@ import type { Item } from '../app/conversation.ts';
 import { notchLine, type NotchLineInputs, oneLine } from '../app/notch-line.ts';
 
 const owner = (text: string): Item => ({ kind: 'user', id: `u ${text}`, text });
-const meow = (text: string): Item => ({
+const navie = (text: string): Item => ({
   kind: 'assistant',
   id: `a ${text}`,
   turnId: 't',
@@ -15,26 +15,26 @@ const base: NotchLineInputs = { hearing: null, orb: 'idle', items: [] };
 
 describe('the line of talk in the closed notch', () => {
   it("shows the owner's words while they talk, before anything else", () => {
-    expect(notchLine({ ...base, hearing: '今日の予定は', orb: 'answering', items: [meow('はい。')] })).toEqual({
+    expect(notchLine({ ...base, hearing: '今日の予定は', orb: 'answering', items: [navie('はい。')] })).toEqual({
       text: '今日の予定は',
       active: true,
     });
   });
 
-  it("keeps showing the owner's last words while Meow answers, since the answer has its own card", () => {
-    expect(notchLine({ ...base, orb: 'answering', items: [owner('予定は'), meow('はい。午後は空いて')] })).toEqual({
+  it("keeps showing the owner's last words while Navie answers, since the answer has its own card", () => {
+    expect(notchLine({ ...base, orb: 'answering', items: [owner('予定は'), navie('はい。午後は空いて')] })).toEqual({
       text: '予定は',
       active: false,
     });
-    expect(notchLine({ ...base, orb: 'thinking', items: [meow('前の返事。'), owner('明日の天気は？')] })).toEqual({
+    expect(notchLine({ ...base, orb: 'thinking', items: [navie('前の返事。'), owner('明日の天気は？')] })).toEqual({
       text: '明日の天気は？',
       active: false,
     });
-    expect(notchLine({ ...base, orb: 'answering', items: [meow('自分から話しかけた。')] })).toBeNull();
+    expect(notchLine({ ...base, orb: 'answering', items: [navie('自分から話しかけた。')] })).toBeNull();
   });
 
   it('shows nothing while nothing is being said', () => {
-    expect(notchLine({ ...base, items: [owner('予定は'), meow('空いています。')] })).toBeNull();
+    expect(notchLine({ ...base, items: [owner('予定は'), navie('空いています。')] })).toBeNull();
     expect(notchLine({ ...base, hearing: '  ' })).toBeNull();
     expect(notchLine({ ...base, orb: 'offline', items: [owner('予定は')] })).toBeNull();
   });

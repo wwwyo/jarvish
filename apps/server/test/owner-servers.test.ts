@@ -91,14 +91,14 @@ describe("the owner's MCP servers, connected for Pi", () => {
     expect(expand('${HOME}/x ${MISSING:-fallback} ${MISSING}', { HOME: '/Users/me' })).toBe('/Users/me/x fallback ');
   });
 
-  it("fills a plugin server's ${NAME} only with what may reach a server, never Claude's or Meow's own keys", () => {
+  it("fills a plugin server's ${NAME} only with what may reach a server, never Claude's or Navie's own keys", () => {
     const transport = pluginTransport(
       {
         command: 'run',
         args: ['--key=${CLAUDE_CODE_OAUTH_TOKEN}', '--home=${HOME}'],
-        env: { TOKEN: '${MEOW_TOKEN}', API: '${ANTHROPIC_API_KEY}' },
+        env: { TOKEN: '${NAVIE_TOKEN}', API: '${ANTHROPIC_API_KEY}' },
       },
-      { HOME: '/Users/me', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', MEOW_TOKEN: 'meow', ANTHROPIC_API_KEY: 'key' },
+      { HOME: '/Users/me', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', NAVIE_TOKEN: 'navie', ANTHROPIC_API_KEY: 'key' },
     );
     // oxlint-disable-next-line jarvish/no-comments
     // The SDK's StdioClientTransport keeps what it will spawn in a private field.

@@ -5,15 +5,15 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { expect, it } from 'vitest';
 
-import type { MeowEvent } from '../events.ts';
+import type { NavieEvent } from '../events.ts';
 import { readStandingForms, STANDING_FORMS } from '../forms.ts';
 import { Frames } from '../frames.ts';
 import { Store } from '../store.ts';
 
 it('writes all the events of a replay or none of them', () => {
-  const store = new Store(join(mkdtempSync(join(tmpdir(), 'meow-events-')), 'jarvis.sqlite'));
-  const first: MeowEvent = { type: 'snippet', turnId: 't', text: 'a' };
-  const broken = { type: 'snippet', turnId: 't', text: 1n } as unknown as MeowEvent;
+  const store = new Store(join(mkdtempSync(join(tmpdir(), 'navie-events-')), 'jarvis.sqlite'));
+  const first: NavieEvent = { type: 'snippet', turnId: 't', text: 'a' };
+  const broken = { type: 'snippet', turnId: 't', text: 1n } as unknown as NavieEvent;
   expect(() => store.appendAll('c', [first, broken])).toThrow();
   expect(store.events('c', 0)).toEqual([]);
   expect(store.appendAll('c', [first, first]).map((event) => event.seq)).toEqual([1, 2]);
@@ -21,7 +21,7 @@ it('writes all the events of a replay or none of them', () => {
 });
 
 it('names the spaces of events kept before they were called spaces', () => {
-  const path = join(mkdtempSync(join(tmpdir(), 'meow-events-')), 'jarvis.sqlite');
+  const path = join(mkdtempSync(join(tmpdir(), 'navie-events-')), 'jarvis.sqlite');
   new Store(path);
   const db = new DatabaseSync(path);
   db.exec('PRAGMA user_version = 0');
@@ -39,7 +39,7 @@ it('names the spaces of events kept before they were called spaces', () => {
 });
 
 it('names the actions of events kept while they were called asks', () => {
-  const path = join(mkdtempSync(join(tmpdir(), 'meow-events-')), 'jarvis.sqlite');
+  const path = join(mkdtempSync(join(tmpdir(), 'navie-events-')), 'jarvis.sqlite');
   new Store(path);
   const db = new DatabaseSync(path);
   db.exec('PRAGMA user_version = 1');
@@ -60,7 +60,7 @@ it('names the actions of events kept while they were called asks', () => {
 });
 
 it('drops the frames and space events kept while spaces lived in conversations, and keeps the turns', () => {
-  const path = join(mkdtempSync(join(tmpdir(), 'meow-events-')), 'jarvis.sqlite');
+  const path = join(mkdtempSync(join(tmpdir(), 'navie-events-')), 'jarvis.sqlite');
   new Store(path);
   const db = new DatabaseSync(path);
   db.exec('PRAGMA user_version = 2');
@@ -83,7 +83,7 @@ it('drops the frames and space events kept while spaces lived in conversations, 
 });
 
 it('keeps the secrets and the cards waiting for one that were kept while they were called variables', () => {
-  const path = join(mkdtempSync(join(tmpdir(), 'meow-events-')), 'jarvis.sqlite');
+  const path = join(mkdtempSync(join(tmpdir(), 'navie-events-')), 'jarvis.sqlite');
   new Store(path);
   const db = new DatabaseSync(path);
   db.exec('PRAGMA user_version = 4');
@@ -104,7 +104,7 @@ it('keeps the secrets and the cards waiting for one that were kept while they we
 });
 
 it('starts on the spaces and frames kept before frames belonged to replies, and shows none of them', () => {
-  const path = join(mkdtempSync(join(tmpdir(), 'meow-events-')), 'jarvis.sqlite');
+  const path = join(mkdtempSync(join(tmpdir(), 'navie-events-')), 'jarvis.sqlite');
   const db = new DatabaseSync(path);
   db.exec(`
     CREATE TABLE events (conversation_id TEXT NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (conversation_id, seq));

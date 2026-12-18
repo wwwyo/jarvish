@@ -65,7 +65,7 @@ describe('the settings window', () => {
     });
   });
 
-  it('adds and removes a server on the owner’s click, with the same checks as Meow’s tool', async () => {
+  it('adds and removes a server on the owner’s click, with the same checks as Navie’s tool', async () => {
     const s = started();
     const added = await call(s, 'POST', '/extensions/mcp-servers', notes);
     expect(added.status).toBe(200);
@@ -152,7 +152,7 @@ describe('the settings window', () => {
 
     const { secrets, kept } = fakeSecrets();
     const t = started({ secrets });
-    for (const name of ['MEOW_TOKEN', 'ANTHROPIC_API_KEY', '1KEY', 'A-B', 'PATH', 'HOME', 'LC_ALL']) {
+    for (const name of ['NAVIE_TOKEN', 'ANTHROPIC_API_KEY', '1KEY', 'A-B', 'PATH', 'HOME', 'LC_ALL']) {
       expect((await call(t, 'PUT', `/extensions/secrets/${name}`, { value: 'k' })).status).toBe(400);
     }
     for (const value of ['', 'two\nlines', 42]) {
@@ -207,7 +207,7 @@ describe('the settings window', () => {
 
   it('adds a plugin only where one is, and removes plugins and skills', async () => {
     const s = started();
-    const folder = mkdtempSync(join(tmpdir(), 'meow-plugin-'));
+    const folder = mkdtempSync(join(tmpdir(), 'navie-plugin-'));
     folders.push(folder);
     expect((await call(s, 'POST', '/extensions/plugins', { path: folder })).status).toBe(400);
     expect((await call(s, 'POST', '/extensions/plugins', { path: 'relative/path' })).status).toBe(400);
@@ -226,7 +226,7 @@ describe('the settings window', () => {
   it('moves a plugin folder to another path', async () => {
     const s = started();
     const plugin = (name: string) => {
-      const folder = mkdtempSync(join(tmpdir(), `meow-${name}-`));
+      const folder = mkdtempSync(join(tmpdir(), `navie-${name}-`));
       folders.push(folder);
       mkdirSync(join(folder, '.claude-plugin'));
       writeFileSync(join(folder, '.claude-plugin', 'plugin.json'), `{"name":"${name}"}`);

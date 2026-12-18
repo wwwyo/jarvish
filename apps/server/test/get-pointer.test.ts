@@ -1,11 +1,11 @@
-import { ALLOW } from '@meow/shared/action.ts';
-import { MAX_IMAGE_BASE64 } from '@meow/shared/images.ts';
+import { ALLOW } from '@navie/shared/action.ts';
+import { MAX_IMAGE_BASE64 } from '@navie/shared/images.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { DriverAnswer } from '../control/cua.ts';
 import type { Decision } from '../control/policy.ts';
 import { DRIVER_ELEMENT_LIMIT, SNAPSHOT_SESSION } from '../control/snapshot.ts';
-import { NO_PICTURE, NOTHING_READ, NOTHING_SEEN, PARTIAL, SCREEN_LOOK_TOOL } from '../control/tools.ts';
+import { NO_PICTURE, NOTHING_READ, NOTHING_SEEN, PARTIAL, POINTER_TOOL } from '../control/tools.ts';
 import {
   clientHeaders,
   connectRoles,
@@ -30,7 +30,7 @@ const SAFARI = {
   on_current_space: true,
 };
 const NOTES = { ...SAFARI, window_id: 8, pid: 5151, app_name: 'Notes', title: 'Groceries', z_index: 2 };
-const MEOW = { ...SAFARI, window_id: 9, pid: 99, app_name: 'Meow', title: 'Panel', z_index: 5 };
+const NAVIE = { ...SAFARI, window_id: 9, pid: 99, app_name: 'Navie', title: 'Panel', z_index: 5 };
 
 const SAFARI_STATE = {
   elements: [
@@ -115,15 +115,10 @@ async function looking(screen: Screen, lookPolicy: Decision = 'allow') {
     const context = harness.contexts[0];
     if (!context) throw new Error('no harness session');
     const connected = await connectRoles(s.app, context.mcp.token);
-    return throughControl(connected, s.meowControl, context);
+    return throughControl(connected, s.navieControl, context);
   };
-  const look = async (image?: boolean) => {
-    const result = await (
-      await client()
-    ).callTool({
-      name: SCREEN_LOOK_TOOL,
-      arguments: image === undefined ? {} : { image },
-    });
+  const look = async () => {
+    const result = await (await client()).callTool({ name: POINTER_TOOL, arguments: {} });
     return { content: result.content as Content[], isError: result.isError === true };
   };
   const read = (name: string) => driver.calls.filter((call) => call.name === name);
@@ -142,8 +137,8 @@ async function looking(screen: Screen, lookPolicy: Decision = 'allow') {
   return { s, harness, send, look, read, selections, selectedIn };
 }
 
-describe('screen_look: the window the user meant, as Cua Driver read it when they finished speaking', () => {
-  it('reads the window under the pointer as the message arrives, and hands it over only when asked', async () => {
+describe('get_pointer: the front window, as Cua Driver read it when the user finished speaking', () => {
+  it('reads the front window as the message arrives, and hands it over only when asked', async () => {
     const { harness, send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [NOTES, SAFARI] });
     await send('これ何？', 'k1', true);
     expect(read('get_window_state')).toEqual([
@@ -175,7 +170,7 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
   it('reads the text selected in the window it reads, through the panel, without a key or the clipboard', async () => {
     const { send, look, selections, selectedIn } = await looking({
       pointer: { x: 640, y: 310 },
-      windows: [NOTES, MEOW, SAFARI],
+      windows: [NOTES, NAVIE, SAFARI],
       selected: 'Retries are idempotent.',
     });
     await send('これ何？', 'k1', true);
@@ -208,28 +203,57 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
     expect(text.endsWith(PARTIAL)).toBe(true);
   });
 
-  it('gives back the picture it took as image content when asked for one', async () => {
+  it('gives back the text and the picture of the window in the same call', async () => {
     const { send, look } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI] });
     await send('これ何？', 'k1', true);
-    const { content } = await look(true);
+    const { content } = await look();
+    expect(content[0]?.text).toContain('"app":"Safari"');
+    expect(content[0]?.text).not.toContain(NO_PICTURE);
     expect(content[1]).toEqual({ type: 'image', data: 'AAEC', mimeType: 'image/jpeg' });
   });
 
   it('says so when no picture was taken', async () => {
     const { send, look } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI], image: false });
     await send('これ何？', 'k1', true);
-    expect((await look(true)).content[0]?.text).toBe(NO_PICTURE);
+    const { content } = await look();
+    expect(content).toHaveLength(1);
+    expect(content[0]?.text?.endsWith(NO_PICTURE)).toBe(true);
+  });
+
+  it('says only that no picture was taken when the window has no text either', async () => {
+    const { send, look } = await looking({
+      pointer: { x: 640, y: 310 },
+      windows: [SAFARI],
+      image: false,
+      state: { elements: [], observations: [] },
+    });
+    await send('これ何？', 'k1', true);
+    const text = (await look()).content[0]?.text ?? '';
+    expect(text.endsWith(NO_PICTURE)).toBe(true);
+    expect(text).not.toContain(NOTHING_READ);
   });
 
   it('hands over no picture larger than an image the model takes', async () => {
     const huge = 'A'.repeat(MAX_IMAGE_BASE64 + 4);
     const { send, look } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI], image: huge });
     await send('これ何？', 'k1', true);
-    expect((await look(true)).content[0]?.text).toBe(NO_PICTURE);
+    const { content } = await look();
+    expect(content).toHaveLength(1);
+    expect(content[0]?.text?.endsWith(NO_PICTURE)).toBe(true);
   });
 
-  it("passes over Meow's own windows to the app in front, with nothing under the pointer", async () => {
-    const { send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [NOTES, MEOW, SAFARI] });
+  it("passes over Navie's own windows to the app in front", async () => {
+    const { send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [NOTES, NAVIE, SAFARI] });
+    await send('これ何？', 'k1', true);
+    expect(read('get_window_state')[0]?.args).toMatchObject({ pid: 4242, window_id: 7 });
+    const text = (await look()).content[0]?.text ?? '';
+    expect(text).toContain('"app":"Safari"');
+    expect(text).toContain('Retries are idempotent.');
+  });
+
+  it('reads the front window even when the pointer is over a window behind it', async () => {
+    const behind = { ...NOTES, bounds: { x: 1300, y: 0, width: 400, height: 400 } };
+    const { send, look, read } = await looking({ pointer: { x: 1400, y: 100 }, windows: [behind, SAFARI] });
     await send('これ何？', 'k1', true);
     expect(read('get_window_state')[0]?.args).toMatchObject({ pid: 4242, window_id: 7 });
     const text = (await look()).content[0]?.text ?? '';
@@ -244,7 +268,9 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
       state: { elements: [{ role: 'AXImage', frame: { x: 0, y: 0, w: 10, h: 10 } }], observations: [] },
     });
     await send('これ何？', 'k1', true);
-    expect((await look()).content[0]?.text).toBe(NOTHING_READ);
+    const { content } = await look();
+    expect(content[0]?.text).toContain(NOTHING_READ);
+    expect(content[1]?.type).toBe('image');
   });
 
   it("passes on Cua Driver's error, such as Accessibility not being allowed", async () => {
@@ -263,8 +289,8 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
     expect(read('get_window_state')).toEqual([]);
   });
 
-  it('shows no card when no window of another app was under the pointer or in front', async () => {
-    const { s, send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [MEOW] }, 'ask');
+  it('shows no card when no window of another app was in front', async () => {
+    const { s, send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [NAVIE] }, 'ask');
     await send('これ何？', 'k1', true);
     expect((await look()).content[0]?.text).toBe(NOTHING_SEEN);
     expect(eventsOf(s.store, 'c1').some((event) => event.type === 'action')).toBe(false);
@@ -304,7 +330,7 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
     const looked = look();
     const action = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
     if (action.type !== 'action') throw new Error('no card');
-    expect(action.question).toContain('Safari の「Release notes」を読みます');
+    expect(action.question).toContain('Safari の「Release notes」を読み、画像で見ます');
     expect(read('get_window_state')).toEqual([]);
     expect(selections).toEqual([]);
     await s.app.request(`/conversations/c1/answers/${action.actionId}`, {

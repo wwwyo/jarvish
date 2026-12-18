@@ -18,11 +18,11 @@ import {
   type SDKMessage,
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import { ALLOW } from '@meow/shared/action.ts';
-import { type Effort, EFFORTS, isEffort } from '@meow/shared/effort.ts';
-import { PLACEHOLDER } from '@meow/shared/header-value.ts';
-import type { PromptImage } from '@meow/shared/images.ts';
-import type { PermissionMode } from '@meow/shared/permission-mode.ts';
+import { ALLOW } from '@navie/shared/action.ts';
+import { type Effort, EFFORTS, isEffort } from '@navie/shared/effort.ts';
+import { PLACEHOLDER } from '@navie/shared/header-value.ts';
+import type { PromptImage } from '@navie/shared/images.ts';
+import type { PermissionMode } from '@navie/shared/permission-mode.ts';
 
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { claudeModelLabel } from '../config.ts';
@@ -740,7 +740,7 @@ class ClaudeCodeSession implements HarnessSession {
 
   #onEnd(q: Query, failure: unknown): void {
     if (failure && !this.#closed) {
-      console.error(`[meow] Claude Code ended in ${this.#context.conversationId}:`, failure);
+      console.error(`[navie] Claude Code ended in ${this.#context.conversationId}:`, failure);
     }
     if (this.#query !== q) return;
     this.#inbox?.close();
@@ -815,7 +815,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#toolPhase('start', toolName, input.tool_input);
     if (!isMcpTool(toolName)) return {};
     const verdict = await this.#control(toolName, input.tool_input);
-    return verdict.allowed ? allowNow("Meow's control allowed this call.") : deny(verdict.reason);
+    return verdict.allowed ? allowNow("Navie's control allowed this call.") : deny(verdict.reason);
   }
 
   #control(toolName: string, input: unknown): Promise<Verdict> {
@@ -882,7 +882,7 @@ class ClaudeCodeSession implements HarnessSession {
 
   async #answerQuestions(toolInput: unknown): Promise<HookJSONOutput> {
     const questions = toolQuestions(toolInput);
-    if (!questions) return deny('Meow could not read the question.');
+    if (!questions) return deny('Navie could not read the question.');
     const answers: Record<string, string> = {};
     for (const question of questions) {
       const choice = await this.#context.action(question.request);

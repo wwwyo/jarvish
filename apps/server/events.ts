@@ -1,8 +1,8 @@
-import type { ActionKind, ActionOption, ActionRequest } from '@meow/shared/action.ts';
-import type { AppCall } from '@meow/shared/app-settings.ts';
-import type { SelectionCall } from '@meow/shared/selection.ts';
-import type { TurnFrom } from '@meow/shared/turn-from.ts';
-import type { WorkEvent } from '@meow/shared/work.ts';
+import type { ActionKind, ActionOption, ActionRequest } from '@navie/shared/action.ts';
+import type { AppCall } from '@navie/shared/app-settings.ts';
+import type { SelectionCall } from '@navie/shared/selection.ts';
+import type { TurnFrom } from '@navie/shared/turn-from.ts';
+import type { WorkEvent } from '@navie/shared/work.ts';
 
 import type { SettingKey } from './setting-ledger.ts';
 
@@ -62,7 +62,7 @@ export interface PastAction {
   at: string;
 }
 
-export type MeowEvent =
+export type NavieEvent =
   | ({ type: 'turn-start'; turnId: string; text: string; images?: string[] } & Partial<TurnFrom>)
   | ({ type: 'turn-add'; turnId: string; text: string; images?: string[] } & Partial<TurnFrom>)
   | { type: 'text-delta'; turnId: string; text: string }
@@ -84,7 +84,7 @@ export type MeowEvent =
   | { type: 'turn-end'; turnId: string; reason: TurnEndReason }
   | WorkEvent;
 
-export type StoredEvent = MeowEvent & { seq: number; at: string };
+export type StoredEvent = NavieEvent & { seq: number; at: string };
 
 export type LiveEvent =
   | { type: 'open-settings' }

@@ -12,7 +12,7 @@ import {
 
 const words: Word[] = [
   { word: '風土記', readings: ['ふどき'] },
-  { word: 'Meow', readings: ['ミャウ', 'みゃう'] },
+  { word: 'Navie', readings: ['ミャウ', 'みゃう'] },
 ];
 
 describe('the vocabulary', () => {
@@ -40,7 +40,7 @@ describe('the vocabulary', () => {
   });
 
   it('gives the recognizer the words with their readings, a line each, cut to fit', () => {
-    expect(recognitionHint(words)).toBe('風土記=ふどき\nMeow=ミャウ,みゃう');
+    expect(recognitionHint(words)).toBe('風土記=ふどき\nNavie=ミャウ,みゃう');
     expect(recognitionHint([])).toBe('');
     expect(
       recognitionHint([

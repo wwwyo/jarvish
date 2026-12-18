@@ -1,4 +1,4 @@
-import { EVENTS } from '@meow/shared/desktop.ts';
+import { EVENTS } from '@navie/shared/desktop.ts';
 import { listen } from '@tauri-apps/api/event';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 

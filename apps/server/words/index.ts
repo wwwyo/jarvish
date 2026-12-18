@@ -1,4 +1,4 @@
-import type { Language } from '@meow/shared/language.ts';
+import type { Language } from '@navie/shared/language.ts';
 
 import { en, type Words } from './en.ts';
 import { ja } from './ja.ts';

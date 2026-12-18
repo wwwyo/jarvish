@@ -21,7 +21,7 @@ export interface InspectOptions {
 
 export async function inspectServer(entry: McpServerEntry, options: InspectOptions = {}): Promise<ServerInside> {
   const timeout = options.timeoutMs ?? INSPECT_TIMEOUT_MS;
-  const client = new Client({ name: 'meow-settings', version: '0.1.0' });
+  const client = new Client({ name: 'navie-settings', version: '0.1.0' });
   const read = async (): Promise<ServerInside> => {
     await client.connect(await (options.transport ?? transportFor)(entry, options.env ?? process.env), { timeout });
     const listed = await client.listTools(undefined, { timeout });

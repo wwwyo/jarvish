@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 function memoryOn(day: string): { memory: Memory; at: (time: string) => void } {
-  const made = mkdtempSync(join(tmpdir(), 'meow-contents-'));
+  const made = mkdtempSync(join(tmpdir(), 'navie-contents-'));
   folders.push(made);
   const clock = { now: new Date(`${day}T12:00:00`) };
   return {
@@ -70,7 +70,7 @@ describe('what the settings window shows of the memory', () => {
     expect(views.find((view) => view.name === 'home.md')?.said).toEqual([{ document: 'notes/me.md' }]);
   });
 
-  it('lists the days said newest first, and only what the user and Meow said on each', () => {
+  it('lists the days said newest first, and only what the user and Navie said on each', () => {
     const { memory, at } = memoryOn('2026-12-05');
     memory.log({ kind: 'message', speaker: 'user', text: 'Hello.' });
     at('2026-12-06T09:00:00');

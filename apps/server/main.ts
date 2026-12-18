@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { serve } from '@hono/node-server';
-import { APP_ID } from '@meow/shared/desktop.ts';
+import { APP_ID } from '@navie/shared/desktop.ts';
 
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
@@ -28,7 +28,7 @@ import { macLanguage } from './language.ts';
 import { type MakeTransport, transportFor } from './mcp-client.ts';
 import { inspectServer } from './mcp-inspect.ts';
 import { McpOAuth } from './mcp-oauth.ts';
-import { meowRules } from './mcp.ts';
+import { navieRules } from './mcp.ts';
 import { MemoryLog } from './memory-log.ts';
 import { Dreamer, keptMemoryDir } from './memory/dreamer.ts';
 import { Memory } from './memory/memory.ts';
@@ -64,7 +64,7 @@ function openMemory(): Memory {
     try {
       return new Memory(kept);
     } catch (error) {
-      console.error(`[meow] memory: cannot open ${kept}, so ${config.memoryDir} is used: ${(error as Error).message}`);
+      console.error(`[navie] memory: cannot open ${kept}, so ${config.memoryDir} is used: ${(error as Error).message}`);
     }
   }
   return new Memory(config.memoryDir);
@@ -118,10 +118,10 @@ const owners = new OwnerServers({
   transport: signedInTransport,
   callTimeoutMs: config.actionTimeoutMs + 60_000,
 });
-const meowControl = new Control({
+const navieControl = new Control({
   policy,
   permissions,
-  rules: (token, role, tool, input) => meowRules({ conversations, control })(token, role, tool, input),
+  rules: (token, role, tool, input) => navieRules({ conversations, control })(token, role, tool, input),
 });
 const claudeCode =
   config.harness === 'claude-code'
@@ -142,7 +142,7 @@ const claudeCode =
         extensions: store,
         signIn: oauth,
         permissions,
-        control: meowControl,
+        control: navieControl,
         openUrl: async (url) => (await macOpen(url)).ok,
       })
     : null;
@@ -153,14 +153,14 @@ const signIn = claudeCode
 
 async function startPi(): Promise<Harness> {
   const piModel = config.piModel;
-  if (!piModel) throw new Error('MEOW_PI_MODEL is not set');
+  if (!piModel) throw new Error('NAVIE_PI_MODEL is not set');
   const [{ builtinModels }, { PiHarness, piModelId }] = await Promise.all([
     import('@earendil-works/pi-ai/providers/all'),
     import('./pi/harness.ts'),
   ]);
   const models = builtinModels();
   const model = models.getModel(piModel.provider, piModel.id);
-  if (!model) throw new Error(`MEOW_PI_MODEL names a model Pi does not know: ${piModel.provider}/${piModel.id}`);
+  if (!model) throw new Error(`NAVIE_PI_MODEL names a model Pi does not know: ${piModel.provider}/${piModel.id}`);
   const auth = await models.getAuth(model).catch(() => undefined);
   console.log(
     auth
@@ -169,7 +169,7 @@ async function startPi(): Promise<Harness> {
   );
   const choices = config.piModels.map(({ provider, id }) => {
     const choice = models.getModel(provider, id);
-    if (!choice) throw new Error(`MEOW_PI_MODELS names a model Pi does not know: ${provider}/${id}`);
+    if (!choice) throw new Error(`NAVIE_PI_MODELS names a model Pi does not know: ${provider}/${id}`);
     return { id: piModelId(choice), label: choice.name, model: choice };
   });
   return new PiHarness({
@@ -182,7 +182,7 @@ async function startPi(): Promise<Harness> {
     transcripts: store,
     actionTimeoutMs: config.actionTimeoutMs,
     extensions: store,
-    control: meowControl,
+    control: navieControl,
     owners,
     openUrl: async (url) => (await macOpen(url)).ok,
   });
@@ -194,7 +194,7 @@ const conversations = new Conversations({
   actionTimeoutMs: config.actionTimeoutMs,
   memoryLog: new MemoryLog({
     write: ({ speaker, text, conversation }) =>
-      memory.log({ kind: 'message', speaker, text, client: 'meow', conversation }),
+      memory.log({ kind: 'message', speaker, text, client: 'navie', conversation }),
     cleared: (conversation) => memory.log({ kind: 'cleared', conversation }),
   }),
   finishForm: async (after, typed, w) => {
@@ -249,7 +249,7 @@ const app = createApp({
   signIn,
   allowedOrigins: config.allowedOrigins,
   control,
-  passes: meowControl,
+  passes: navieControl,
   selections,
   always,
   memory: { memory, dreamer },
@@ -286,7 +286,7 @@ const app = createApp({
 });
 
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.port }, () => {
-  console.log(`Meow is listening on ${base}`);
+  console.log(`Navie is listening on ${base}`);
   console.log(`Clients read their token from ${config.clientTokenPath}`);
   if (claudeCode) {
     console.log(
@@ -315,7 +315,7 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
 function appPids(): number[] {
-  const given = Number(process.env.MEOW_APP_PID);
+  const given = Number(process.env.NAVIE_APP_PID);
   if (Number.isSafeInteger(given) && given > 0) return [given];
   return BUNDLED ? [process.ppid] : [];
 }

@@ -8,7 +8,7 @@ import { readPolicy } from '../../control/policy.ts';
 
 describe('the policy for the Mac', () => {
   it('reads the policy file on top of the defaults and refuses a broken one', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'meow-policy-'));
+    const dir = mkdtempSync(join(tmpdir(), 'navie-policy-'));
     const path = join(dir, 'control-policy.json');
     expect(readPolicy(path).look).toBe('allow');
     writeFileSync(path, '{"look":"ask","panel":"deny"}');
@@ -19,8 +19,8 @@ describe('the policy for the Mac', () => {
     expect(() => readPolicy(path)).toThrow();
   });
 
-  it('passes over the kinds of step Meow no longer takes', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'meow-policy-'));
+  it('passes over the kinds of step Navie no longer takes', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'navie-policy-'));
     const path = join(dir, 'control-policy.json');
     writeFileSync(path, '{"look":"ask","operate":"allow","quit":"deny","rewrite":"ask"}');
     expect(readPolicy(path)).toEqual({ look: 'ask', panel: 'allow' });

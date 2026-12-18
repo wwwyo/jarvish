@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 
-import { DEFAULT_LANGUAGE, firstLanguage, type Language } from '@meow/shared/language.ts';
+import { DEFAULT_LANGUAGE, firstLanguage, type Language } from '@navie/shared/language.ts';
 
 export interface LanguageStore {
   language(): Language;

@@ -42,7 +42,7 @@ function start(servers: McpServerEntry[] = [MEMORY], text = '- 猫の名前は�
   return { s: current, always };
 }
 
-describe('what Meow always loads', () => {
+describe('what Navie always loads', () => {
   it('makes SOUL.md from the starter once and keeps the owner’s edits', () => {
     const { s, always } = start();
     expect(readFileSync(join(s.dir, 'SOUL.md'), 'utf8')).toContain('# SOUL');
@@ -60,13 +60,14 @@ describe('what Meow always loads', () => {
     'former-soul-5.md',
     'former-soul-6.md',
     'former-soul-7.md',
+    'former-soul-8.md',
   ])('brings a SOUL.md the owner never edited (%s) up to the new starter', (former) => {
     const { s } = start();
     const path = join(s.dir, 'SOUL.md');
     writeFileSync(path, readFileSync(join(import.meta.dirname, 'fixtures', former), 'utf8'));
     new Always({ dataDir: s.dir, servers: () => [] });
     expect(readFileSync(path, 'utf8')).toBe(readFileSync(join(import.meta.dirname, '..', 'SOUL.md'), 'utf8'));
-    expect(readFileSync(path, 'utf8')).not.toContain('Shall I restart Meow?');
+    expect(readFileSync(path, 'utf8')).not.toContain('Shall I restart Navie?');
     expect(readFileSync(path, 'utf8')).not.toContain('Short when short will do');
     expect(readFileSync(path, 'utf8')).not.toContain('said aloud');
   });
@@ -126,7 +127,7 @@ describe('what Meow always loads', () => {
     const loaded = await always.load('main');
     expect(loaded).toEqual({ text: '', failed: [{ why: { kind: 'list-broken' } }] });
     expect(alwaysWarning(loaded.failed, en)).toBe(
-      "Couldn't read always.json (it isn't in the right shape) from what Meow always loads. Going on with the rest.",
+      "Couldn't read always.json (it isn't in the right shape) from what Navie always loads. Going on with the rest.",
     );
   });
 
@@ -211,7 +212,7 @@ describe('SOUL.md and the always-load list as settings_read shows them', () => {
 });
 
 describe("the user's long-term memory", () => {
-  it('comes first in what Meow always loads, and a note that cannot be read is said', async () => {
+  it('comes first in what Navie always loads, and a note that cannot be read is said', async () => {
     const { s } = start([]);
     const withNote = new Always({ dataDir: s.dir, servers: () => [], memory: () => '- Aya is my sister\n' });
     const loaded = await withNote.load('main');

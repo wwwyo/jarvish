@@ -2,10 +2,10 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { EvalRun, EvalSet } from '@meow/shared/transcription-eval.ts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { EvalRun, EvalSet } from '@navie/shared/transcription-eval.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { DebugSettings } from '../debug.ts';
@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'meow-eval-'));
+  const dir = mkdtempSync(join(tmpdir(), 'navie-eval-'));
   dirs.push(dir);
   return dir;
 }
@@ -167,9 +167,9 @@ describe('the eval folder', () => {
     expect((await app.request('/sets/nope')).status).toBe(404);
   });
 
-  it('tells Meow the scores, numbers only', async () => {
+  it('tells Navie the scores, numbers only', async () => {
     const folder = new EvalFolder(tempDir());
-    const server = new McpServer({ name: 'meow', version: '0' });
+    const server = new McpServer({ name: 'navie', version: '0' });
     registerTranscriptionTool(server, folder);
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await server.connect(serverSide);

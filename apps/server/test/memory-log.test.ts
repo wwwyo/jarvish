@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import type { MeowEvent } from '../events.ts';
+import type { NavieEvent } from '../events.ts';
 import { type MemoryLine, MemoryLog } from '../memory-log.ts';
 
 function kept() {
   const lines: MemoryLine[] = [];
   const log = new MemoryLog({ write: (line) => void lines.push(line) });
-  const feed = (events: MeowEvent[], conversation = 'c1') => {
+  const feed = (events: NavieEvent[], conversation = 'c1') => {
     for (const event of events) log.observe(conversation, event);
   };
   return { log, lines, feed };
@@ -23,20 +23,20 @@ describe('what goes in the raw log', () => {
       { type: 'text-delta', turnId: 't1', text: '明日は晴れ' },
       { type: 'text-delta', turnId: 't1', text: 'です。' },
       { type: 'turn-end', turnId: 't1', reason: 'completed' },
-    ] as MeowEvent[]);
+    ] as NavieEvent[]);
     expect(lines).toEqual([
       { speaker: 'user', text: '明日の天気は？', conversation: 'c1' },
       { speaker: 'assistant', text: '調べます。\n\n明日は晴れです。', conversation: 'c1' },
     ]);
   });
 
-  it('keeps a link Meow gave as its words and its address, plain', () => {
+  it('keeps a link Navie gave as its words and its address, plain', () => {
     const { lines, feed } = kept();
     feed([
       { type: 'turn-start', turnId: 't1', text: 'ドキュメントどこ？' },
       { type: 'text-delta', turnId: 't1', text: '[ドキュメント](https://example.com/docs) にあります。' },
       { type: 'turn-end', turnId: 't1', reason: 'completed' },
-    ] as MeowEvent[]);
+    ] as NavieEvent[]);
     expect(lines.at(-1)).toEqual({
       speaker: 'assistant',
       text: 'ドキュメント (https://example.com/docs) にあります。',
@@ -66,7 +66,7 @@ describe('what goes in the raw log', () => {
     ]);
   });
 
-  it('keeps words said while Meow worked, in the order they came', () => {
+  it('keeps words said while Navie worked, in the order they came', () => {
     const { lines, feed } = kept();
     feed([
       { type: 'turn-start', turnId: 't1', text: 'ファイルを整理して' },
@@ -110,7 +110,7 @@ describe('what goes in the raw log', () => {
   it('marks where a conversation was cleared', () => {
     const cleared: string[] = [];
     const log = new MemoryLog({ write: () => undefined, cleared: (conversation) => void cleared.push(conversation) });
-    log.observe('main', { type: 'cleared' } as MeowEvent);
+    log.observe('main', { type: 'cleared' } as NavieEvent);
     expect(cleared).toEqual(['main']);
   });
 });

@@ -25,7 +25,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@meow/shared": "workspace:*",
+    "@navie/shared": "workspace:*",
     "@types/node": "26.6.11",
     "oxlint": "1.96.0",
     "typescript": "7.0.2",

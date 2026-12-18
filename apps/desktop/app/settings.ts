@@ -3,7 +3,7 @@ import {
   type AppSettingKey,
   type AppSettingsNow,
   type AppSettingValues,
-} from '@meow/shared/app-settings.ts';
+} from '@navie/shared/app-settings.ts';
 import { invoke } from '@tauri-apps/api/core';
 
 import { openSettingsAt } from './settings-open.ts';
@@ -30,7 +30,7 @@ export const APP_SETTINGS: AppSettings = {
   },
 };
 
-const CHANGED_HERE = 'meow-setting-changed';
+const CHANGED_HERE = 'navie-setting-changed';
 
 export function settingsChanged(): void {
   store('jarvis.setting-changed', String(Date.now()));

@@ -30,4 +30,4 @@ class Microphone extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor('meow-microphone', Microphone);
+registerProcessor('navie-microphone', Microphone);

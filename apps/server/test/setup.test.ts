@@ -109,7 +109,7 @@ describe('the setup routes', () => {
     });
   });
 
-  it('takes no memory pick: Meow’s memory is its plugin, picked with the plugins', async () => {
+  it('takes no memory pick: Navie’s memory is its plugin, picked with the plugins', async () => {
     const { s } = start();
     const refused = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ memory: 'claude-code' }) });
     expect(refused.status).toBe(400);
@@ -157,7 +157,7 @@ describe('the setup routes', () => {
     expect(await removed.json()).toMatchObject({ auth: 'subscription', apiKey: { stored: false } });
   });
 
-  it('goes back to the owner’s own login when the key was removed outside Meow', async () => {
+  it('goes back to the owner’s own login when the key was removed outside Navie', async () => {
     const { s, security, setup: made } = start();
     await request(s, '/setup/api-key', { method: 'PUT', body: JSON.stringify({ key: FAKE_KEY }) });
     await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ auth: 'api-key' }) });

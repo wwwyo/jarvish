@@ -1,4 +1,4 @@
-import { STORAGE_KEYS, type StorageKey } from '@meow/shared/storage-keys.ts';
+import { STORAGE_KEYS, type StorageKey } from '@navie/shared/storage-keys.ts';
 
 export type { StorageKey };
 

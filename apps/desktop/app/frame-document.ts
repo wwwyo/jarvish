@@ -1,4 +1,4 @@
-import { FRAME } from '@meow/shared/desktop.ts';
+import { FRAME } from '@navie/shared/desktop.ts';
 
 const CSP = FRAME.csp;
 
@@ -25,6 +25,6 @@ export function iframeDocument(html: string, js: string): string {
 <script>${LOCKDOWN}</script>
 <style>:root{color-scheme:light;color:#1d1d1f;font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif}html{overflow-y:hidden}body{margin:0;padding:2px}h2,h3,h4{font-size:1em;margin:1.2em 0 .5em}</style>
 <script>${inline(js, 'script')}</script>
-<script>addEventListener('DOMContentLoaded',()=>{const b=document.body,m=getComputedStyle(b),tell=()=>parent.postMessage({meowFrameHeight:b.scrollHeight+parseFloat(m.marginTop)+parseFloat(m.marginBottom)},'*');new ResizeObserver(tell).observe(b);tell()})</script>
+<script>addEventListener('DOMContentLoaded',()=>{const b=document.body,m=getComputedStyle(b),tell=()=>parent.postMessage({navieFrameHeight:b.scrollHeight+parseFloat(m.marginTop)+parseFloat(m.marginBottom)},'*');new ResizeObserver(tell).observe(b);tell()})</script>
 </head><body>${html}</body></html>`;
 }

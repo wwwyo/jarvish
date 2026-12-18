@@ -1,5 +1,5 @@
-import type { PastAction } from '@meow/server/events.ts';
-import { DENY } from '@meow/shared/action.ts';
+import type { PastAction } from '@navie/server/events.ts';
+import { DENY } from '@navie/shared/action.ts';
 import { ShieldQuestion, Sparkles } from 'lucide-react';
 
 import { pastAnswer, pastTime } from './action-stack.ts';

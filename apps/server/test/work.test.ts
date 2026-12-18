@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { Conversations } from '../conversations.ts';
-import type { MeowEvent } from '../events.ts';
+import type { NavieEvent } from '../events.ts';
 import type { Work } from '../work.ts';
 import { cutShort, Works } from '../work.ts';
 import { eventsOf, FakeHarness, HOST, type Setup, setup, waitFor, worksFor } from './helpers.ts';
@@ -19,8 +19,8 @@ function started(harness = new FakeHarness()) {
   return { s: current, harness, works: current.works as Works };
 }
 
-function of<T extends MeowEvent['type']>(s: Setup, type: T) {
-  return eventsOf(s.store, 'c1').filter((event): event is Extract<MeowEvent, { type: T }> => event.type === type);
+function of<T extends NavieEvent['type']>(s: Setup, type: T) {
+  return eventsOf(s.store, 'c1').filter((event): event is Extract<NavieEvent, { type: T }> => event.type === type);
 }
 
 describe('work kept from before', () => {
@@ -51,7 +51,7 @@ describe('work kept from before', () => {
     expect(told.text).toContain('The folder was gone.');
   });
 
-  it('leaves out work sessions and scheduled runs kept by an older Meow, without taking any up', async () => {
+  it('leaves out work sessions and scheduled runs kept by an older Navie, without taking any up', async () => {
     const { s } = started();
     const old = [
       { type: 'work-start', workId: 'bbbbbbbb', title: 'Fix the tests', task: 'Fix them.', resumeId: 'r1' },
@@ -82,7 +82,7 @@ describe('work kept from before', () => {
   });
 });
 
-describe('work that runs in Meow itself', () => {
+describe('work that runs in Navie itself', () => {
   function answering() {
     const harness = new FakeHarness();
     harness.onSend = (context, turnId) => {

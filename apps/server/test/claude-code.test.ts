@@ -11,8 +11,8 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import { ALLOW, DENY } from '@meow/shared/action.ts';
-import type { PermissionMode } from '@meow/shared/permission-mode.ts';
+import { ALLOW, DENY } from '@navie/shared/action.ts';
+import type { PermissionMode } from '@navie/shared/permission-mode.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AlwaysContext, AlwaysLoaded } from '../always.ts';
@@ -230,7 +230,7 @@ function start(
     claudeBin: '/app/claude',
     dataDir: base.dir,
     workDir: join(base.dir, 'work'),
-    instructions: 'あなたは Meow。',
+    instructions: 'あなたは Navie。',
     actionTimeoutMs: options.actionTimeoutMs ?? 5_000,
     ...(options.setup ? { setup: options.setup } : {}),
     ...(options.readable ? { readable: options.readable } : {}),
@@ -332,7 +332,7 @@ describe('Claude Code through the Agent SDK', () => {
     expect(claude.env().ANTHROPIC_AUTH_TOKEN).toBeUndefined();
   });
 
-  it('starts Claude Code apart from the owner’s own setup, with the hooks, Meow’s own MCP servers and the claude.ai connectors', async () => {
+  it('starts Claude Code apart from the owner’s own setup, with the hooks, Navie’s own MCP servers and the claude.ai connectors', async () => {
     vi.stubEnv('CLAUDE_CONFIG_DIR', undefined);
     vi.stubEnv('CLAUDE_CODE_EXPERIMENTAL_CODE_MODE', '0');
     const s = start();
@@ -349,7 +349,7 @@ describe('Claude Code through the Agent SDK', () => {
     expect(options.systemPrompt).toEqual({
       type: 'preset',
       preset: 'claude_code',
-      append: 'あなたは Meow。',
+      append: 'あなたは Navie。',
       snapshot: true,
     });
     expect(options.includePartialMessages).toBe(true);
@@ -905,7 +905,7 @@ describe('what the owner adds', () => {
     expect(await call('mcp__mac__click')).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
   });
 
-  it('gives Claude Code a server signed in to through Meow, leaves out one waiting for a sign-in, and restarts on sign-in', async () => {
+  it('gives Claude Code a server signed in to through Navie, leaves out one waiting for a sign-in, and restarts on sign-in', async () => {
     const extensions: Extensions = {
       mcpServers: [
         { name: 'linear', type: 'http', url: 'https://mcp.linear.example/mcp', headers: { 'X-Team': 'one' } },
@@ -1101,8 +1101,8 @@ describe('what the panel shows', () => {
         { id: 'skills', name: 'Skills', tokens: 0, kind: 'used', color: 'x' },
       ],
       mcpTools: [
-        { name: 'conversation_clear', serverName: 'meow', tokens: 800 },
-        { name: 'frame_add', serverName: 'meow', tokens: 1_200 },
+        { name: 'conversation_clear', serverName: 'navie', tokens: 800 },
+        { name: 'frame_add', serverName: 'navie', tokens: 1_200 },
         { name: 'later', serverName: 'other', tokens: 500, isLoaded: false },
       ],
       memoryFiles: [{ path: '/work/MEMORY.md', type: 'Project', tokens: 400 }],
@@ -1110,7 +1110,7 @@ describe('what the panel shows', () => {
         totalSkills: 1,
         includedSkills: 1,
         tokens: 90,
-        skillFrontmatter: [{ name: 'meow-screen', source: 'project', tokens: 90 }],
+        skillFrontmatter: [{ name: 'navie-screen', source: 'project', tokens: 90 }],
       },
       agents: [],
     };
@@ -1127,9 +1127,9 @@ describe('what the panel shows', () => {
           { id: 'system_prompt', name: 'System prompt', tokens: 3_000, kind: 'used' },
         ],
         items: [
-          { group: 'mcp', name: 'meow', tokens: 2_000 },
+          { group: 'mcp', name: 'navie', tokens: 2_000 },
           { group: 'memory', name: 'MEMORY.md', tokens: 400 },
-          { group: 'skill', name: 'meow-screen', tokens: 90 },
+          { group: 'skill', name: 'navie-screen', tokens: 90 },
         ],
       },
     });
@@ -1312,7 +1312,7 @@ describe('the effort the owner picks', () => {
   });
 });
 
-describe('what Meow always loads', () => {
+describe('what Navie always loads', () => {
   it('puts SOUL.md in the system prompt and the list in SessionStart, warns about what it could not read, and restarts when they change', async () => {
     let soul = '人となり: 率直に話す';
     let list = 'v1';
@@ -1330,7 +1330,7 @@ describe('what Meow always loads', () => {
     expect(await claude.hook('SessionStart', { source: 'startup' })).toEqual({
       hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: loaded.text },
     });
-    expect(claude.options.systemPrompt).toMatchObject({ append: 'あなたは Meow。\n\n人となり: 率直に話す' });
+    expect(claude.options.systemPrompt).toMatchObject({ append: 'あなたは Navie。\n\n人となり: 率直に話す' });
     expect(eventsOf(s.store, 'c1')).toContainEqual(
       expect.objectContaining({
         type: 'notice',
@@ -1354,14 +1354,14 @@ describe('what Meow always loads', () => {
     expect(await again.hook('SessionStart', { source: 'resume' })).toEqual({});
     expect(claude.closed).toBe(true);
     expect(again.options.resume).toBe(claude.sessionId);
-    expect(again.options.systemPrompt).toMatchObject({ append: 'あなたは Meow。\n\n人となり: 率直に話す' });
+    expect(again.options.systemPrompt).toMatchObject({ append: 'あなたは Navie。\n\n人となり: 率直に話す' });
     again.init();
     again.done();
     await waitFor(() => eventsOf(s.store, 'c1').filter((e) => e.type === 'turn-end').length === 3);
     await s.conversations.clear('c1');
     const { claude: fresh } = await sent(s, 'new', 'k4', 2);
     expect(fresh.options.resume).toBeUndefined();
-    expect(fresh.options.systemPrompt).toMatchObject({ append: 'あなたは Meow。\n\n人となり: 静かに話す' });
+    expect(fresh.options.systemPrompt).toMatchObject({ append: 'あなたは Navie。\n\n人となり: 静かに話す' });
   });
 });
 
@@ -1402,7 +1402,7 @@ describe('the setup the owner chose', () => {
     const s = start({ setup: chosen({}).setup, readable: () => readable });
     const { claude: first } = await turn(s, 'hi', 'k1');
     expect(first.settings().permissions).not.toHaveProperty('blockReadsExemptPaths');
-    readable = ['/Users/owner/src/jarvish', '/Users/owner/Library/Application Support/Meow/wrapper.log'];
+    readable = ['/Users/owner/src/jarvish', '/Users/owner/Library/Application Support/Navie/wrapper.log'];
     const { claude: second } = await turn(s, 'next', 'k2', 1);
     expect(first.closed).toBe(true);
     expect(second.options.resume).toBe(first.sessionId);
@@ -1434,7 +1434,7 @@ describe('the setup the owner chose', () => {
     expect(claude.settings().allowedMcpServers).not.toContainEqual({ serverUrl: 'https://mcp-proxy.anthropic.com/*' });
   });
 
-  it("admits only the MCP servers Meow wrote, so the owner's own or a work folder's .mcp.json never start", async () => {
+  it("admits only the MCP servers Navie wrote, so the owner's own or a work folder's .mcp.json never start", async () => {
     const s = start({
       extensions: {
         mcpServers: [
@@ -1515,7 +1515,7 @@ describe('the setup the owner chose', () => {
     expect(decided).toEqual(['mcp__notes__write', 'mcp__notes__write']);
   });
 
-  it('keeps Claude Code’s own memory off: Meow’s memory is its plugin', async () => {
+  it('keeps Claude Code’s own memory off: Navie’s memory is its plugin', async () => {
     const s = start({ setup: chosen({}).setup });
     const { claude } = await turn(s, 'hi', 'k1');
     expect(claude.env().CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
@@ -1523,7 +1523,7 @@ describe('the setup the owner chose', () => {
 
   it('always turns Code Mode on in the settings’ env, never asking, whatever the owner’s shell says', async () => {
     vi.stubEnv('CLAUDE_CODE_EXPERIMENTAL_CODE_MODE', '0');
-    vi.stubEnv('MEOW_CLAUDE_CODE_MODE', '0');
+    vi.stubEnv('NAVIE_CLAUDE_CODE_MODE', '0');
     const s = start({ setup: chosen({}).setup });
     const { claude } = await turn(s, 'hi', 'k1');
     expect(claude.settings().env).toEqual({

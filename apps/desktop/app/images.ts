@@ -7,7 +7,7 @@ import {
   MAX_THUMB_BASE64,
   type SentImage,
   THUMB_EDGE,
-} from '@meow/shared/images.ts';
+} from '@navie/shared/images.ts';
 
 export interface Attached extends SentImage {
   key: string;

@@ -696,9 +696,9 @@ function AccessGuide({ kind, t }: { kind: AccessKind; t: Messages }) {
                 <i className="guide-line" />
                 <i className="guide-switch" />
               </span>
-              <span className="guide-list-row guide-meow">
+              <span className="guide-list-row guide-navie">
                 <i className="guide-app" />
-                Meow
+                Navie
                 <i className="guide-switch" />
               </span>
               <span className="guide-plus">+ −</span>

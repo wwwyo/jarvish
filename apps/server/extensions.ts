@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
-import { type ActionField, type ActionRequest, ALLOW, type FormValues } from '@meow/shared/action.ts';
-import { HEADER_NAME, onlyPlaceholders, PLACEHOLDER } from '@meow/shared/header-value.ts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { type ActionField, type ActionRequest, ALLOW, type FormValues } from '@navie/shared/action.ts';
+import { HEADER_NAME, onlyPlaceholders, PLACEHOLDER } from '@navie/shared/header-value.ts';
 import { z } from 'zod';
 
 import { permissionOptions } from './answers.ts';
@@ -82,7 +82,7 @@ const SECRET_FLAG = /^--?([A-Za-z0-9_-]+)(?:=(.*))?$/s;
 const NEVER_PASSED = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDECODE']);
 
 export function passesToServer(name: string): boolean {
-  return !NEVER_PASSED.has(name) && !name.startsWith('MEOW_');
+  return !NEVER_PASSED.has(name) && !name.startsWith('NAVIE_');
 }
 
 function decoded(value: string): string {
@@ -206,7 +206,7 @@ export function placeholdersOf(entry: McpServerEntry): string[] {
 
 // oxlint-disable-next-line jarvish/no-comments
 /**
- * The secrets kept in Meow that a server's url names. Claude Code fills a url only from its environment, where
+ * The secrets kept in Navie that a server's url names. Claude Code fills a url only from its environment, where
  * these never are, so such a server is refused: a key goes in a header or an argument instead.
  */
 export function keptInUrl(entry: McpServerEntry, kept: readonly { name: string }[]): string[] {
@@ -280,7 +280,7 @@ export function fingerprint(extensions: Extensions): string {
   return JSON.stringify(extensions);
 }
 
-const APPLIED = 'It takes effect from the next message (Meow restarts, and the conversation carries on).';
+const APPLIED = 'It takes effect from the next message (Navie restarts, and the conversation carries on).';
 
 export type Change = { ok: true; message: string } | { ok: false; message: string };
 
@@ -484,7 +484,7 @@ export function registerExtensionTools(
     'extensions_list',
     {
       title: 'List the added MCP servers, plugins and skills',
-      description: 'Lists the MCP servers, plugins, skills and secrets the user added to Meow.',
+      description: 'Lists the MCP servers, plugins, skills and secrets the user added to Navie.',
       inputSchema: {},
     },
     async () => {
@@ -502,7 +502,7 @@ export function registerExtensionTools(
         ...(plugins.length > 0 ? plugins.map((path) => `- ${path}`) : ['- none']),
         'Skills:',
         ...(skills.length > 0 ? skills.map((skill) => `- ${skill.name}: ${skill.description}`) : ['- none']),
-        'Secrets kept in Meow (values in the Keychain, never shown):',
+        'Secrets kept in Navie (values in the Keychain, never shown):',
         ...(secrets.length > 0 ? secrets.map((secret) => `- \${${secret.name}}`) : ['- none']),
       ];
       return text(lines.join('\n'));
@@ -841,7 +841,7 @@ function refusedText(refusal: Refusal): string {
 }
 
 function signedInOpened(host: string): string {
-  return `Opened the browser to sign in at ${host}. When the user finishes there, Meow tells them, and the server works from their next message.`;
+  return `Opened the browser to sign in at ${host}. When the user finishes there, Navie tells them, and the server works from their next message.`;
 }
 
 function toolWordsEn(tool: string): string {

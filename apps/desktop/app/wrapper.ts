@@ -1,24 +1,24 @@
-import type { AlwaysItem } from '@meow/server/always.ts';
-import type { DebugWork } from '@meow/server/debug-works.ts';
+import type { AlwaysItem } from '@navie/server/always.ts';
+import type { DebugWork } from '@navie/server/debug-works.ts';
 import type {
   ContextDetail,
   LiveEvent,
-  MeowEvent,
   ModelChoice,
+  NavieEvent,
   PastAction,
   SettingsView,
   SignInState,
-} from '@meow/server/events.ts';
-import type { Skill } from '@meow/server/extensions.ts';
-import type { ServerInside } from '@meow/server/mcp-inspect.ts';
-import type { SettingChanges, SettingKey, SettingValues } from '@meow/server/setting-ledger.ts';
-import type { SetSummary, SetView } from '@meow/server/transcription-eval.ts';
-import type { AppAnswer } from '@meow/shared/app-settings.ts';
-import { type EdgeCard, type Looking, LOOKING_AT_NOTHING, type Pointing } from '@meow/shared/edge-card.ts';
-import type { Effort } from '@meow/shared/effort.ts';
-import type { SentImage } from '@meow/shared/images.ts';
-import type { PermissionMode } from '@meow/shared/permission-mode.ts';
-import type { SelectionAnswer } from '@meow/shared/selection.ts';
+} from '@navie/server/events.ts';
+import type { Skill } from '@navie/server/extensions.ts';
+import type { ServerInside } from '@navie/server/mcp-inspect.ts';
+import type { SettingChanges, SettingKey, SettingValues } from '@navie/server/setting-ledger.ts';
+import type { SetSummary, SetView } from '@navie/server/transcription-eval.ts';
+import type { AppAnswer } from '@navie/shared/app-settings.ts';
+import { type EdgeCard, type Looking, LOOKING_AT_NOTHING, type Pointing } from '@navie/shared/edge-card.ts';
+import type { Effort } from '@navie/shared/effort.ts';
+import type { SentImage } from '@navie/shared/images.ts';
+import type { PermissionMode } from '@navie/shared/permission-mode.ts';
+import type { SelectionAnswer } from '@navie/shared/selection.ts';
 import { invoke } from '@tauri-apps/api/core';
 
 import type { Box } from './edge.ts';
@@ -31,7 +31,7 @@ export interface Connection {
   token: string;
 }
 
-export type StoredEvent = MeowEvent & { seq: number; at?: string };
+export type StoredEvent = NavieEvent & { seq: number; at?: string };
 
 export interface Models {
   choices: ModelChoice[];
@@ -675,11 +675,11 @@ export class WrapperClient {
           const seq = Number(event.id);
           if (!Number.isSafeInteger(seq)) return;
           last = seq;
-          onEvent({ ...(JSON.parse(event.data) as MeowEvent), seq });
+          onEvent({ ...(JSON.parse(event.data) as NavieEvent), seq });
         });
       } catch (error) {
         if (signal.aborted) return;
-        console.warn('[meow] events stream ended:', error);
+        console.warn('[navie] events stream ended:', error);
       }
       await new Promise((resolve) => setTimeout(resolve, 1_000));
     }

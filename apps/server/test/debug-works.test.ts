@@ -1,4 +1,4 @@
-import { foldWork, RECENT_STEPS, type Work } from '@meow/shared/work.ts';
+import { foldWork, RECENT_STEPS, type Work } from '@navie/shared/work.ts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -64,7 +64,7 @@ describe('hiding secret values from the debug view', () => {
     expect(hideSecrets(text)).toBe(shown);
   });
 
-  it('hides a value Meow runs with wherever it shows up, and leaves ordinary words alone', () => {
+  it('hides a value Navie runs with wherever it shows up, and leaves ordinary words alone', () => {
     expect(hideSecrets('pasted plain-looking-value into the form', ['plain-looking-value'])).toBe(
       `pasted ${HIDDEN} into the form`,
     );

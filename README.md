@@ -7,19 +7,19 @@
 
 [![CI](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml/badge.svg)](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-jarvish runs Meow, a personal AI for one owner, on the owner's Mac. Say or type whatever comes to mind, hands free, and Meow answers in text and with frames you can press: it explains what you see on your screen and how to use the tools in front of you.
+jarvish runs Navie, a personal AI for one owner, on the owner's Mac. Say or type whatever comes to mind, hands free, and Navie answers in text and with frames you can press: it explains what you see on your screen and how to use the tools in front of you.
 
 > **Early.** It runs on an Apple silicon Mac (macOS 13 or later), for one person, on your own Claude subscription or Anthropic API key. You build it from this repository.
 
-Point at a page in another app and say "what is this?". Meow reads the window you pointed at and answers on a card under the notch. Anything that would send, post, delete or spend waits for your yes on a card at the right edge of the screen.
+Point at a page in another app and say "what is this?". Navie reads the window in front, nearest your pointer first, and answers on a card under the notch. Anything that would send, post, delete or spend waits for your yes on a card at the right edge of the screen.
 
 ## Features
 
 - **Hands free 🎙️**: the panel at the camera notch always listens.
-- **Answers you can press 💬**: Meow draws frames with choice buttons, lists and diagrams under its reply. A press is your reply.
+- **Answers you can press 💬**: Navie draws frames with choice buttons, lists and diagrams under its reply. A press is your reply.
 - **Asks before it acts 🙋**: when a step needs your yes, a card shows at the right edge, and you answer by click or by voice.
 - **Reads your screen 🖥️**: it reads the windows and web pages you point at, under an allow, ask or deny policy, and tells you how to do things there yourself.
-- **Remembers you 🧠**: what you say goes to a memory of Markdown files in Git, and Meow recalls it in later conversations.
+- **Remembers you 🧠**: what you say goes to a memory of Markdown files in Git, and Navie recalls it in later conversations.
 
 ## QuickStart
 
@@ -31,18 +31,18 @@ cd jarvish
 mise install
 bun install
 bun run desktop:build
-open apps/desktop/src-tauri/target/release/bundle/macos/Meow.app
+open apps/desktop/src-tauri/target/release/bundle/macos/Navie.app
 ```
 
 The first-run steps ask for the language, the Claude sign-in or API key, and macOS's microphone and Accessibility permissions. When the black panel hangs from the notch, say something to it.
 
-To keep Accessibility allowed across builds, run `bun run signing:setup` once. To update later, run `bun run desktop:restart`: it pulls `main`, builds, and opens the new Meow.
+To keep Accessibility allowed across builds, run `bun run signing:setup` once. To update later, run `bun run desktop:restart`: it pulls `main`, builds, and opens the new Navie.
 
 ## Where your keys go
 
-- **Claude**: Meow signs in as your own Claude Code does. If you pick an Anthropic API key instead, it is kept only in the macOS Keychain.
-- **Secrets**: keys you keep in Meow (Settings > Secrets, or when Meow asks on a card) live only in the macOS Keychain. An MCP server's settings name one as `${NAME}`.
-- **Pi**: Pi takes its key from the model provider's own environment variable. Meow gets it only when you open it from a shell that exports it, not from the Finder or at login.
+- **Claude**: Navie signs in as your own Claude Code does. If you pick an Anthropic API key instead, it is kept only in the macOS Keychain.
+- **Secrets**: keys you keep in Navie (Settings > Secrets, or when Navie asks on a card) live only in the macOS Keychain. An MCP server's settings name one as `${NAME}`.
+- **Pi**: Pi takes its key from the model provider's own environment variable. Navie gets it only when you open it from a shell that exports it, not from the Finder or at login.
 
 ## License
 

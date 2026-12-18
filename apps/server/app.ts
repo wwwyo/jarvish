@@ -1,10 +1,10 @@
 import { timingSafeEqual } from 'node:crypto';
 
-import { MAX_FIELD_VALUE } from '@meow/shared/action.ts';
-import { EDGE_CARD_KINDS } from '@meow/shared/edge-card.ts';
-import { EFFORTS } from '@meow/shared/effort.ts';
-import { IMAGE_TYPES, MAX_IMAGE_BASE64, MAX_IMAGES, MAX_THUMB_BASE64 } from '@meow/shared/images.ts';
-import { FRAME_ID } from '@meow/shared/ui/frame.ts';
+import { MAX_FIELD_VALUE } from '@navie/shared/action.ts';
+import { EDGE_CARD_KINDS } from '@navie/shared/edge-card.ts';
+import { EFFORTS } from '@navie/shared/effort.ts';
+import { IMAGE_TYPES, MAX_IMAGE_BASE64, MAX_IMAGES, MAX_THUMB_BASE64 } from '@navie/shared/images.ts';
+import { FRAME_ID } from '@navie/shared/ui/frame.ts';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';

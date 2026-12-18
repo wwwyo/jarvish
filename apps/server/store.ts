@@ -1,9 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
 
-import { type Effort, isEffort } from '@meow/shared/effort.ts';
-import { DEFAULT_LANGUAGE, isLanguage, type Language } from '@meow/shared/language.ts';
+import { type Effort, isEffort } from '@navie/shared/effort.ts';
+import { DEFAULT_LANGUAGE, isLanguage, type Language } from '@navie/shared/language.ts';
 
-import type { MeowEvent, PastAction, StoredEvent } from './events.ts';
+import type { NavieEvent, PastAction, StoredEvent } from './events.ts';
 import type { Extensions, ExtensionsStore, McpServerEntry, Skill } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
 import type { KeptSecret } from './secrets.ts';
@@ -276,7 +276,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       const messages = JSON.parse(row.data) as unknown;
       return Array.isArray(messages) ? messages : null;
     } catch (error) {
-      console.error(`[meow] the kept messages of ${id} could not be read; starting afresh:`, error);
+      console.error(`[navie] the kept messages of ${id} could not be read; starting afresh:`, error);
       return null;
     }
   }
@@ -400,7 +400,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     this.#db.prepare('DELETE FROM taken_messages WHERE conversation_id = ? AND key = ?').run(conversationId, key);
   }
 
-  append(conversationId: string, event: MeowEvent): StoredEvent {
+  append(conversationId: string, event: NavieEvent): StoredEvent {
     const at = new Date().toISOString();
     const row = this.#db
       .prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM events WHERE conversation_id = ?')
@@ -412,7 +412,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return { ...event, seq, at };
   }
 
-  appendAll(conversationId: string, events: MeowEvent[]): StoredEvent[] {
+  appendAll(conversationId: string, events: NavieEvent[]): StoredEvent[] {
     this.#db.exec('BEGIN');
     try {
       const stored = events.map((event) => this.append(conversationId, event));
@@ -424,7 +424,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     }
   }
 
-  lastEvent(conversationId: string, types?: readonly MeowEvent['type'][]): { at: string; type: string } | null {
+  lastEvent(conversationId: string, types?: readonly NavieEvent['type'][]): { at: string; type: string } | null {
     const only = types ? `AND json_extract(data, '$.type') IN (${types.map(() => '?').join(', ')})` : '';
     const row = this.#db
       .prepare(
@@ -438,7 +438,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     const rows = this.#db
       .prepare('SELECT seq, at, data FROM events WHERE conversation_id = ? AND seq > ? ORDER BY seq')
       .all(conversationId, afterSeq) as { seq: number; at: string; data: string }[];
-    return rows.map((row) => ({ ...(JSON.parse(row.data) as MeowEvent), seq: Number(row.seq), at: row.at }));
+    return rows.map((row) => ({ ...(JSON.parse(row.data) as NavieEvent), seq: Number(row.seq), at: row.at }));
   }
 
   ownerWords(limit: number): string[] {
@@ -457,7 +457,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       )
       .all(conversationId, limit) as { at: string; data: string }[];
     const ends = closed.flatMap((row) => {
-      const event = parsed(row.data) as Extract<MeowEvent, { type: 'action-closed' }> | null;
+      const event = parsed(row.data) as Extract<NavieEvent, { type: 'action-closed' }> | null;
       return event ? [{ ...event, at: row.at }] : [];
     });
     if (ends.length === 0) return [];
@@ -468,7 +468,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       .all(conversationId, ...ends.map((end) => end.actionId)) as { data: string }[];
     const requests = new Map(
       asked.flatMap((row) => {
-        const event = parsed(row.data) as Extract<MeowEvent, { type: 'action' }> | null;
+        const event = parsed(row.data) as Extract<NavieEvent, { type: 'action' }> | null;
         return event ? [[event.actionId, event] as const] : [];
       }),
     );
@@ -497,7 +497,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       )
       .all() as { conversation_id: string; seq: number; at: string; data: string }[];
     return rows.map((row) => ({
-      ...(JSON.parse(row.data) as MeowEvent),
+      ...(JSON.parse(row.data) as NavieEvent),
       seq: Number(row.seq),
       at: row.at,
       conversationId: row.conversation_id,

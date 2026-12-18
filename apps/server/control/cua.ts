@@ -111,7 +111,7 @@ export class CuaDriver implements Driver {
   }
 
   async #connect(): Promise<Connected | { message: string }> {
-    if (this.#closed) return { message: 'Meow is stopping.' };
+    if (this.#closed) return { message: 'Navie is stopping.' };
     if (!this.#connecting && this.#failed && Date.now() - this.#failed.at < RETRY_AFTER_MS) {
       return { message: this.#failed.message };
     }
@@ -139,7 +139,7 @@ export class CuaDriver implements Driver {
       env: { ...inherited(), ...this.#env },
       stderr: 'ignore',
     });
-    const client = new Client({ name: 'meow', version: '1.0.0' });
+    const client = new Client({ name: 'navie', version: '1.0.0' });
     const connected: Connected = { client, tools: [], alive: true };
     client.onclose = () => {
       connected.alive = false;

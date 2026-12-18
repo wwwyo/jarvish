@@ -1,7 +1,7 @@
-import { linksSpelledOut } from '@meow/shared/links.ts';
-import { saidByUser } from '@meow/shared/turn-from.ts';
+import { linksSpelledOut } from '@navie/shared/links.ts';
+import { saidByUser } from '@navie/shared/turn-from.ts';
 
-import type { MeowEvent } from './events.ts';
+import type { NavieEvent } from './events.ts';
 
 export interface MemoryLine {
   speaker: 'user' | 'assistant';
@@ -30,7 +30,7 @@ export class MemoryLog {
     this.#cleared = options.cleared;
   }
 
-  observe(conversationId: string, event: MeowEvent): void {
+  observe(conversationId: string, event: NavieEvent): void {
     switch (event.type) {
       case 'turn-start':
         this.#replies.set(event.turnId, { conversation: conversationId, text: '', broken: false });
@@ -82,7 +82,7 @@ export class MemoryLog {
     try {
       write();
     } catch (error) {
-      console.error(`[meow] memory log: a line was not kept: ${(error as Error).message}`);
+      console.error(`[navie] memory log: a line was not kept: ${(error as Error).message}`);
     }
   }
 

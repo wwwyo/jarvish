@@ -1,4 +1,4 @@
-import type { AppSettingValues } from '@meow/shared/app-settings.ts';
+import type { AppSettingValues } from '@navie/shared/app-settings.ts';
 import { describe, expect, it } from 'vitest';
 
 import { answerAppSetting, type AppSide } from '../app/settings.ts';
@@ -36,7 +36,7 @@ function fakeSide(start: Partial<AppSettingValues> = {}) {
   return { side, values, seen, refuseWith: (why: string) => void (refuse = why) };
 }
 
-describe("the panel's answer to Meow about the settings kept in the app", () => {
+describe("the panel's answer to Navie about the settings kept in the app", () => {
   it('reads every app setting with the models for the language', async () => {
     const { side } = fakeSide();
     expect(await answerAppSetting(side, 'ja')).toEqual({
@@ -77,9 +77,9 @@ describe("the panel's answer to Meow about the settings kept in the app", () => 
 
   it('passes on why the app could not keep it', async () => {
     const { side, seen, refuseWith } = fakeSide();
-    refuseWith('opening at login works only from the installed Meow.app');
+    refuseWith('opening at login works only from the installed Navie.app');
     expect(await answerAppSetting(side, 'ja', { key: 'start_at_login', value: true })).toEqual({
-      error: 'opening at login works only from the installed Meow.app',
+      error: 'opening at login works only from the installed Navie.app',
     });
     expect(seen.changed).toBe(0);
   });

@@ -1,5 +1,5 @@
-import type { AddedServer, PluginServerView } from '@meow/server/events.ts';
-import { HEADER_NAME, PLACEHOLDER } from '@meow/shared/header-value.ts';
+import type { AddedServer, PluginServerView } from '@navie/server/events.ts';
+import { HEADER_NAME, PLACEHOLDER } from '@navie/shared/header-value.ts';
 
 import type { Messages } from './i18n/en.ts';
 

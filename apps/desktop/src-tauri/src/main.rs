@@ -52,8 +52,8 @@ const PANEL_MIN: (f64, f64) = (120.0, 32.0);
 const PANEL_MAX: (f64, f64) = (720.0, 900.0);
 
 const SHELL_WAIT: Duration = Duration::from_secs(5);
-const PATH_MARK: &str = "__MEOW_PATH__";
-const END_MARK: &str = "__MEOW_END__";
+const PATH_MARK: &str = "__NAVIE_PATH__";
+const END_MARK: &str = "__NAVIE_END__";
 const LINK_HOSTS: &[&str] = &["claude.ai", "claude.com", "console.anthropic.com"];
 
 #[derive(Serialize)]
@@ -66,7 +66,7 @@ struct Connection {
 struct Wrapper(Mutex<Option<Child>>);
 
 fn port() -> u16 {
-    env::var("MEOW_PORT")
+    env::var("NAVIE_PORT")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(DEFAULT_PORT)
@@ -419,7 +419,7 @@ fn wrapper_path(login: Option<&OsString>, home: &Path, own: Option<&OsString>) -
 }
 
 fn node(path: &[PathBuf]) -> PathBuf {
-    if let Ok(node) = env::var("MEOW_NODE") {
+    if let Ok(node) = env::var("NAVIE_NODE") {
         return PathBuf::from(node);
     }
     path.iter()
@@ -429,7 +429,7 @@ fn node(path: &[PathBuf]) -> PathBuf {
 }
 
 fn bundled_wrapper(dir: Option<&Path>, repo_asked: bool) -> Option<PathBuf> {
-    let path = dir?.join("meow-server");
+    let path = dir?.join("navie-server");
     (!repo_asked && path.is_file()).then_some(path)
 }
 
@@ -448,7 +448,7 @@ fn start_wrapper() -> io::Result<Child> {
     let exe = env::current_exe().ok();
     let mut command = match bundled_wrapper(
         exe.as_deref().and_then(Path::parent),
-        env::var_os("MEOW_REPO").is_some(),
+        env::var_os("NAVIE_REPO").is_some(),
     ) {
         Some(wrapper) => {
             let mut command = Command::new(wrapper);
@@ -456,7 +456,7 @@ fn start_wrapper() -> io::Result<Child> {
             command
         }
         None => {
-            let repo = env::var("MEOW_REPO")
+            let repo = env::var("NAVIE_REPO")
                 .map(PathBuf::from)
                 .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."));
             let mut command = Command::new(node(&path));
@@ -466,13 +466,13 @@ fn start_wrapper() -> io::Result<Child> {
     };
     command
         .env("PATH", env::join_paths(&path).map_err(io::Error::other)?)
-        .env("MEOW_APP_PID", std::process::id().to_string())
+        .env("NAVIE_APP_PID", std::process::id().to_string())
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log);
     if cfg!(debug_assertions) {
         command.env(
-            "MEOW_ALLOWED_ORIGINS",
+            "NAVIE_ALLOWED_ORIGINS",
             "tauri://localhost,http://tauri.localhost,http://127.0.0.1:1420",
         );
     }
@@ -577,7 +577,7 @@ fn main() {
                     Ok(child) => {
                         *app.state::<Wrapper>().0.lock().expect("wrapper lock") = Some(child)
                     }
-                    Err(error) => eprintln!("[meow] could not start the wrapper: {error}"),
+                    Err(error) => eprintln!("[navie] could not start the wrapper: {error}"),
                 }
             }
             let handle = app.handle().clone();
@@ -621,13 +621,13 @@ mod tests {
 
     #[test]
     fn starts_the_wrapper_built_into_the_app_unless_a_repository_is_asked_for() {
-        let dir = std::env::temp_dir().join(format!("meow-bundled-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("navie-bundled-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a temp folder");
         assert_eq!(bundled_wrapper(Some(&dir), false), None);
-        std::fs::write(dir.join("meow-server"), b"").expect("a stand-in wrapper");
+        std::fs::write(dir.join("navie-server"), b"").expect("a stand-in wrapper");
         assert_eq!(
             bundled_wrapper(Some(&dir), false),
-            Some(dir.join("meow-server"))
+            Some(dir.join("navie-server"))
         );
         assert_eq!(bundled_wrapper(Some(&dir), true), None);
         assert_eq!(bundled_wrapper(None, false), None);

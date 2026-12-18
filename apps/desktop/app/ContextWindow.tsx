@@ -1,5 +1,5 @@
-import type { ContextDetail } from '@meow/server/events.ts';
-import { WINDOWS } from '@meow/shared/desktop.ts';
+import type { ContextDetail } from '@navie/server/events.ts';
+import { WINDOWS } from '@navie/shared/desktop.ts';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef, useState } from 'react';
 

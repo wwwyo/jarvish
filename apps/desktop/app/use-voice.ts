@@ -1,7 +1,7 @@
-import type { LiveEvent } from '@meow/server/events.ts';
-import type { Looking } from '@meow/shared/edge-card.ts';
-import type { SentImage } from '@meow/shared/images.ts';
-import type { Language } from '@meow/shared/language.ts';
+import type { LiveEvent } from '@navie/server/events.ts';
+import type { Looking } from '@navie/shared/edge-card.ts';
+import type { SentImage } from '@navie/shared/images.ts';
+import type { Language } from '@navie/shared/language.ts';
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -93,7 +93,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   talk.current ??= new Talk({
     send: async (text, looking) => {
       const client = latest.current.client;
-      if (!client) throw new Error('Meow is not connected');
+      if (!client) throw new Error('Navie is not connected');
       const images = (await latest.current.images?.()) ?? [];
       unsentImages.current = images;
       const result = await client.send(text, crypto.randomUUID(), { voice: true, looking, images });
@@ -198,7 +198,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         retry = false;
         while (!stopped && readiness.supported && !(readiness.kit.ready && readiness.model.ready)) {
           if (readiness.kit.error || readiness.model.error) {
-            console.warn('[meow] voice: download:', readiness.kit.error ?? readiness.model.error);
+            console.warn('[navie] voice: download:', readiness.kit.error ?? readiness.model.error);
             retry = true;
             again('voiceDownloadFailed');
             return;
@@ -284,7 +284,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
                 .finally(() => {
                   if (wordsAt.current < turn) heardAll();
                 });
-            } else if (heard.type === 'missed') console.warn('[meow] voice: missed a turn:', heard.message);
+            } else if (heard.type === 'missed') console.warn('[navie] voice: missed a turn:', heard.message);
           },
           onEnd: () => {
             if (mine === null || link.current !== mine) return;
@@ -317,7 +317,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           setVoice((now) => ({ ...now, link: null, state: 'denied', note: 'micNotAllowed', progress: null }));
           return;
         }
-        console.warn('[meow] voice:', error);
+        console.warn('[navie] voice:', error);
         again('voiceNotJoined');
       } finally {
         joining = false;
@@ -350,7 +350,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     };
     languageChanged.current = changed;
     const unlisten = listen(VOICE_CHANGED, () => void changed()).catch((error) => {
-      console.warn('[meow] voice: cannot hear the settings window:', error);
+      console.warn('[navie] voice: cannot hear the settings window:', error);
       return null;
     });
 

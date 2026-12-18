@@ -2,17 +2,17 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { firstLanguage } from '@meow/shared/language.ts';
+import { firstLanguage } from '@navie/shared/language.ts';
 import { describe, expect, it } from 'vitest';
 
 import { appleLanguages, macLanguage } from '../language.ts';
 import { Store } from '../store.ts';
 
 const store = (defaultLanguage?: 'en' | 'ja') =>
-  new Store(join(mkdtempSync(join(tmpdir(), 'meow-language-')), 'jarvis.sqlite'), { defaultLanguage });
+  new Store(join(mkdtempSync(join(tmpdir(), 'navie-language-')), 'jarvis.sqlite'), { defaultLanguage });
 
 describe('the language until the owner picks one', () => {
-  it('is the first of the preferred languages that Meow has', () => {
+  it('is the first of the preferred languages that Navie has', () => {
     expect(firstLanguage(['ja-JP', 'en-US'])).toBe('ja');
     expect(firstLanguage(['en_GB', 'ja'])).toBe('en');
     expect(firstLanguage(['zh-Hans-JP', 'JA-jp'])).toBe('ja');

@@ -3,8 +3,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { DATA_DIR, DEFAULT_PORT } from '@meow/shared/desktop.ts';
-import { isPermissionMode, type PermissionMode } from '@meow/shared/permission-mode.ts';
+import { DATA_DIR, DEFAULT_PORT } from '@navie/shared/desktop.ts';
+import { isPermissionMode, type PermissionMode } from '@navie/shared/permission-mode.ts';
 
 import { claudeProgram } from './claude-code/program.ts';
 
@@ -34,48 +34,48 @@ export const DEFAULT_CLAUDE_MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'cl
 const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig {
-  const port = Number(env.MEOW_PORT ?? DEFAULT_PORT);
+  const port = Number(env.NAVIE_PORT ?? DEFAULT_PORT);
   if (!Number.isInteger(port) || port <= 0 || port > 65_535)
-    throw new Error(`MEOW_PORT is not a port: ${env.MEOW_PORT}`);
+    throw new Error(`NAVIE_PORT is not a port: ${env.NAVIE_PORT}`);
   const dataDir =
     env[DATA_DIR.env] ?? join(homedir(), ...(process.platform === 'darwin' ? DATA_DIR.macos : DATA_DIR.other));
-  const actionSeconds = Number(env.MEOW_ACTION_TIMEOUT_SECONDS ?? 120);
-  const mode = env.MEOW_CLAUDE_PERMISSION_MODE ?? 'auto';
+  const actionSeconds = Number(env.NAVIE_ACTION_TIMEOUT_SECONDS ?? 120);
+  const mode = env.NAVIE_CLAUDE_PERMISSION_MODE ?? 'auto';
   if (!isPermissionMode(mode)) {
-    throw new Error(`MEOW_CLAUDE_PERMISSION_MODE must be auto, default, acceptEdits or bypassPermissions: ${mode}`);
+    throw new Error(`NAVIE_CLAUDE_PERMISSION_MODE must be auto, default, acceptEdits or bypassPermissions: ${mode}`);
   }
-  const harness = env.MEOW_HARNESS ?? 'claude-code';
+  const harness = env.NAVIE_HARNESS ?? 'claude-code';
   if (harness !== 'claude-code' && harness !== 'pi') {
-    throw new Error(`MEOW_HARNESS must be claude-code or pi: ${harness}`);
+    throw new Error(`NAVIE_HARNESS must be claude-code or pi: ${harness}`);
   }
-  const piModel = readPiModel(env.MEOW_PI_MODEL);
+  const piModel = readPiModel(env.NAVIE_PI_MODEL);
   if (harness === 'pi' && !piModel) {
-    throw new Error('MEOW_PI_MODEL must name the model as provider/model-id when MEOW_HARNESS is pi');
+    throw new Error('NAVIE_PI_MODEL must name the model as provider/model-id when NAVIE_HARNESS is pi');
   }
-  const thinking = env.MEOW_PI_THINKING || undefined;
+  const thinking = env.NAVIE_PI_THINKING || undefined;
   if (thinking !== undefined && !(THINKING as readonly string[]).includes(thinking)) {
-    throw new Error(`MEOW_PI_THINKING must be one of ${THINKING.join(', ')}: ${thinking}`);
+    throw new Error(`NAVIE_PI_THINKING must be one of ${THINKING.join(', ')}: ${thinking}`);
   }
   return {
     port,
     dataDir,
-    claudeBin: env.MEOW_CLAUDE_BIN || claudeProgram(),
-    claudeModel: env.MEOW_CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL,
-    claudeModels: env.MEOW_CLAUDE_MODELS === undefined ? DEFAULT_CLAUDE_MODELS : list(env.MEOW_CLAUDE_MODELS),
-    pluginDirs: (env.MEOW_PLUGIN_DIRS ?? '').split(':').filter(Boolean),
-    workDir: env.MEOW_WORKDIR ?? join(homedir(), 'Jarvis'),
-    memoryDir: env.MEOW_MEMORY_DIR || join(homedir(), '.memory'),
+    claudeBin: env.NAVIE_CLAUDE_BIN || claudeProgram(),
+    claudeModel: env.NAVIE_CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL,
+    claudeModels: env.NAVIE_CLAUDE_MODELS === undefined ? DEFAULT_CLAUDE_MODELS : list(env.NAVIE_CLAUDE_MODELS),
+    pluginDirs: (env.NAVIE_PLUGIN_DIRS ?? '').split(':').filter(Boolean),
+    workDir: env.NAVIE_WORKDIR ?? join(homedir(), 'Jarvis'),
+    memoryDir: env.NAVIE_MEMORY_DIR || join(homedir(), '.memory'),
     actionTimeoutMs: (Number.isFinite(actionSeconds) && actionSeconds > 0 ? actionSeconds : 120) * 1000,
     claudePermissionMode: mode,
     allowedOrigins: [
       'tauri://localhost',
       'http://tauri.localhost',
-      ...(env.MEOW_ALLOWED_ORIGINS ?? '').split(',').filter(Boolean),
+      ...(env.NAVIE_ALLOWED_ORIGINS ?? '').split(',').filter(Boolean),
     ],
     clientTokenPath: join(dataDir, 'client-token'),
     harness,
     piModel,
-    piModels: list(env.MEOW_PI_MODELS ?? '').map((value) => readPiModel(value) as { provider: string; id: string }),
+    piModels: list(env.NAVIE_PI_MODELS ?? '').map((value) => readPiModel(value) as { provider: string; id: string }),
     piThinking: thinking as WrapperConfig['piThinking'],
   };
 }
@@ -102,7 +102,7 @@ function readPiModel(value: string | undefined): WrapperConfig['piModel'] {
   if (!value) return undefined;
   const slash = value.indexOf('/');
   if (slash <= 0 || slash === value.length - 1) {
-    throw new Error(`MEOW_PI_MODEL must be provider/model-id: ${value}`);
+    throw new Error(`NAVIE_PI_MODEL must be provider/model-id: ${value}`);
   }
   return { provider: value.slice(0, slash), id: value.slice(slash + 1) };
 }

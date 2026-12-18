@@ -649,7 +649,7 @@ impl Session {
             Ok(text) => Ok(text),
             Err(error) if !shown.trim().is_empty() => {
                 eprintln!(
-                    "[meow] voice: the turn was not transcribed, sending the words shown: {error}"
+                    "[navie] voice: the turn was not transcribed, sending the words shown: {error}"
                 );
                 Ok(shown)
             }
@@ -661,7 +661,7 @@ impl Session {
         let text = match self.transcriber.transcribe(audio, &self.vocabulary) {
             Ok(text) => text,
             Err(error) => {
-                eprintln!("[meow] voice: a phrase was not transcribed: {error}");
+                eprintln!("[navie] voice: a phrase was not transcribed: {error}");
                 self.missed = true;
                 return false;
             }
@@ -829,7 +829,7 @@ mod tests {
     fn keeps_a_turn_asked_for_as_a_recording_instead_of_sending_it() {
         let (mut session, _) = session("ふどきの予算");
         let path = std::env::temp_dir()
-            .join(format!("meow-listen-record-{}", std::process::id()))
+            .join(format!("navie-listen-record-{}", std::process::id()))
             .join("000.wav");
         let told = Arc::new(Mutex::new(None));
         let to = told.clone();
@@ -1066,7 +1066,7 @@ mod tests {
 
     #[test]
     fn the_voice_log_keeps_what_the_turn_model_said_about_each_pause() {
-        let dir = std::env::temp_dir().join(format!("meow-listen-log-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("navie-listen-log-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let (mut session, _) = session_saying(&[Some("今日の予定は"), Some("何がある？")], "ja");
         session.log = LineLog::at(&dir, "voice.log");
@@ -1210,7 +1210,7 @@ mod tests {
     #[test]
     #[ignore = "downloads the voice kit"]
     fn the_real_kit_installs_and_listens() {
-        let dir = std::env::temp_dir().join(format!("meow-real-kit-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("navie-real-kit-{}", std::process::id()));
         let kit = Kit::new(&dir);
         let wheels = voice_kit::wheels().expect("a kit for this machine");
         kit.install(&wheels, &mut crate::voice::Curl, &mut Unzip, &mut |_| true)

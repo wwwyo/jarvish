@@ -1,4 +1,4 @@
-import type { ContextUse } from '@meow/server/events.ts';
+import type { ContextUse } from '@navie/server/events.ts';
 
 import { useMessages } from './i18n/index.ts';
 

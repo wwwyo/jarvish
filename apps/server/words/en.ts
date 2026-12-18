@@ -18,10 +18,8 @@ export const en = {
     callTool: (parts: readonly string[]) =>
       parts.length > 1 ? `Use ${parts.slice(1).join(' ')} of ${parts[0]}` : `Use ${parts[0] ?? ''}`,
     readMac: "Read the Mac's screen",
-    lookAt: (app: string, title: string | null, image: boolean): string => {
-      const window = title ? `"${title}" in ${app}` : `the ${app} window`;
-      return image ? `See a picture of ${window}` : `Read ${window}`;
-    },
+    lookAt: (app: string, title: string | null): string =>
+      `Read ${title ? `"${title}" in ${app}` : `the ${app} window`} and see a picture of it`,
     connectServer: (name: string) => `Connect the MCP server "${name}"`,
     changeServer: (name: string) => `Change the MCP server "${name}"`,
     signInServer: (name: string, host: string) => `Sign in to the MCP server "${name}" at ${host} (a browser opens)`,
@@ -36,10 +34,10 @@ export const en = {
     removeApiKey: 'Remove the Anthropic API key from the Keychain and go back to the Claude subscription',
     permissionMode: (mode: string) => `Change the permission mode to "${mode}"`,
     rewriteSoul: 'Rewrite SOUL.md',
-    alwaysLoad: 'Change what Meow always reads',
-    carryPlugins: 'Change which of your Claude Code plugins Meow carries',
+    alwaysLoad: 'Change what Navie always reads',
+    carryPlugins: 'Change which of your Claude Code plugins Navie carries',
     moveMemory: (dir: string) => `Keep the memory in ${dir}`,
-    startAtLogin: (on: boolean): string => (on ? 'Open Meow when you log in' : 'Stop opening Meow when you log in'),
+    startAtLogin: (on: boolean): string => (on ? 'Open Navie when you log in' : 'Stop opening Navie when you log in'),
     debug: (on: boolean | undefined, repo: string | undefined) =>
       [
         on === undefined ? null : on ? 'Turn debug mode on' : 'Turn debug mode off',
@@ -62,14 +60,14 @@ export const en = {
     } as Record<string, string>,
     neverAskWarning: 'Runs anything without asking, deleting files and running commands included.',
     nothing: '(none)',
-    pluginsCarry: "Their hooks and MCP servers come into Meow's Claude Code.",
+    pluginsCarry: "Their hooks and MCP servers come into Navie's Claude Code.",
     memoryMoves:
-      'Meow keeps its memory in that folder from now on. What is in the current folder stays there and is not copied over.',
-    debugOn: "Meow can then read its own logs, run the checkout's checks and restart itself without asking.",
-    debugOff: "Meow no longer reads its own logs or runs the checkout's checks.",
+      'Navie keeps its memory in that folder from now on. What is in the current folder stays there and is not copied over.',
+    debugOn: "Navie can then read its own logs, run the checkout's checks and restart itself without asking.",
+    debugOff: "Navie no longer reads its own logs or runs the checkout's checks.",
     debugRepo: 'Debug mode stays as it is; only the checkout it opens changes.',
-    loginOn: 'Meow opens by itself each time you log in to this Mac.',
-    loginOff: 'Meow no longer opens by itself when you log in.',
+    loginOn: 'Navie opens by itself each time you log in to this Mac.',
+    loginOff: 'Navie no longer opens by itself when you log in.',
   },
 
   label: {
@@ -105,8 +103,8 @@ export const en = {
     mute: 'Mute the microphone',
     extensions: 'Look at what was added',
     tune: 'Adjust the settings',
-    restart: 'Rebuild and restart Meow',
-    logs: "Read Meow's logs",
+    restart: 'Rebuild and restart Navie',
+    logs: "Read Navie's logs",
     check: (script: string) => `Run the ${script} check`,
   },
 
@@ -122,29 +120,30 @@ export const en = {
   },
 
   notice: {
-    couldNotStart: "Meow couldn't start. Please try again.",
+    couldNotStart: "Navie couldn't start. Please try again.",
     couldNotCompact: "Couldn't compact the conversation. It goes on as it was.",
     signInFailed: "Couldn't sign in. Please try again.",
     signInTimedOut: 'The sign-in took too long and was stopped. Please try again.',
     signInUnknown: "Couldn't tell whether Claude Code is signed in.",
-    stopped: 'Claude Code stopped. Please talk to Meow again.',
-    claudeLimit: "You've reached Claude's usage limit. Please talk to Meow again later.",
-    claudeSignIn: "Couldn't get into your Claude account. Sign Meow's Claude Code in again.",
-    claudeError: "Something went wrong on Claude's side. Please talk to Meow again.",
-    stillStopping: 'Meow is still stopping the last task. Wait a moment, then talk to it again.',
-    noTools: "Couldn't reach Meow's tools. Please talk to Meow again.",
+    stopped: 'Claude Code stopped. Please talk to Navie again.',
+    claudeLimit: "You've reached Claude's usage limit. Please talk to Navie again later.",
+    claudeSignIn: "Couldn't get into your Claude account. Sign Navie's Claude Code in again.",
+    claudeError: "Something went wrong on Claude's side. Please talk to Navie again.",
+    stillStopping: 'Navie is still stopping the last task. Wait a moment, then talk to it again.',
+    noTools: "Couldn't reach Navie's tools. Please talk to Navie again.",
     serversFailed: (names: readonly string[]) => `Couldn't connect to the MCP servers ${names.join(', ')}.`,
-    piError: "Something went wrong on Pi's side. Please talk to Meow again.",
-    noKey: "The API key for Pi's model is missing or doesn't work. Set the model's API key when you start Meow.",
-    modelLimit: "You've reached the model's usage limit. Please talk to Meow again later.",
-    modelError: "Something went wrong on the model's side. Please talk to Meow again.",
+    piError: "Something went wrong on Pi's side. Please talk to Navie again.",
+    noKey: "The API key for Pi's model is missing or doesn't work. Set the model's API key when you start Navie.",
+    modelLimit: "You've reached the model's usage limit. Please talk to Navie again later.",
+    modelError: "Something went wrong on the model's side. Please talk to Navie again.",
     accessibility:
-      "To read the Mac's screen, Meow needs the Accessibility permission. Turn Meow on in System Settings > Privacy & Security > Accessibility.",
+      "To read the Mac's screen, Navie needs the Accessibility permission. Turn Navie on in System Settings > Privacy & Security > Accessibility.",
     toolBroken: (why: string) =>
-      `Meow's tool for reading the Mac (Cua Driver) didn't run: ${why}. Run bun run sidecars in the jarvish folder, or reinstall Meow, then restart it.`,
-    restarted: (build: string | null) => (build ? `Meow was rebuilt and restarted (${build}).` : 'Meow was restarted.'),
+      `Navie's tool for reading the Mac (Cua Driver) didn't run: ${why}. Run bun run sidecars in the jarvish folder, or reinstall Navie, then restart it.`,
+    restarted: (build: string | null) =>
+      build ? `Navie was rebuilt and restarted (${build}).` : 'Navie was restarted.',
     restartedNotPulled: (build: string | null, why: string) =>
-      `Meow was rebuilt${build ? ` (${build})` : ''} and restarted without pulling main: ${
+      `Navie was rebuilt${build ? ` (${build})` : ''} and restarted without pulling main: ${
         (
           {
             branch: 'the jarvish folder is on another branch',
@@ -155,15 +154,15 @@ export const en = {
         )[why] ?? "it couldn't be pulled"
       }.`,
     restartStale: (running: string, built: string) =>
-      `Meow restarted, but the build running is ${running}, not ${built}. Ask Meow to read the restart's log.`,
-    restartRolledBack: "The new build didn't come up, so the previous Meow is back.",
+      `Navie restarted, but the build running is ${running}, not ${built}. Ask Navie to read the restart's log.`,
+    restartRolledBack: "The new build didn't come up, so the previous Navie is back.",
     restartRefused:
-      "Meow didn't restart: the restart script refused to start, and nothing was changed. Ask Meow to read the restart's log.",
+      "Navie didn't restart: the restart script refused to start, and nothing was changed. Ask Navie to read the restart's log.",
     restartBuildFailed:
-      "The pull, install or build failed, so Meow kept running as it was. Ask Meow to read the restart's log.",
+      "The pull, install or build failed, so Navie kept running as it was. Ask Navie to read the restart's log.",
     restartQuitFailed:
-      "The new Meow was built, but this one didn't quit (a dialog may be open), so it kept running. Ask Meow to restart again.",
-    restartFailed: "The restart stopped partway. Ask Meow to read the restart's log.",
+      "The new Navie was built, but this one didn't quit (a dialog may be open), so it kept running. Ask Navie to restart again.",
+    restartFailed: "The restart stopped partway. Ask Navie to read the restart's log.",
   },
 
   model: {
@@ -177,12 +176,12 @@ export const en = {
     tool: (name: string) => `the tool "${name}"`,
     tools: 'the tools',
     applied: (done: string) =>
-      `${done} It works from your next message (Meow restarts, and the conversation carries on).`,
+      `${done} It works from your next message (Navie restarts, and the conversation carries on).`,
     headers: (names: readonly string[]) => `Headers: ${names.join(', ')}`,
     noKeychain: 'Keeping a secret needs the macOS Keychain, so it only works on a Mac.',
     secretNotKept: "The Keychain didn't keep the value, so nothing was saved.",
     secretNotLetGo: "The Keychain didn't let the value go, so the secret is still kept.",
-    badSecretName: 'Name a secret with letters, digits and _ (up to 64), not starting with a digit or MEOW_.',
+    badSecretName: 'Name a secret with letters, digits and _ (up to 64), not starting with a digit or NAVIE_.',
     badSecretValue: 'Give the value on one line (up to 4000 characters).',
     secretsMax: (max: number) => `You can keep up to ${max} secrets.`,
     secretSaved: (name: string) => `Kept the secret ${name}.`,
@@ -191,12 +190,12 @@ export const en = {
     secretInUse: (name: string, servers: readonly string[]) =>
       `${servers.join(', ')} ${servers.length > 1 ? 'use' : 'uses'} ${name}. Change ${servers.length > 1 ? 'them' : 'it'} first.`,
     keptInUrl: (names: readonly string[]) =>
-      `A secret kept in Meow (${names.join(', ')}) can't be in url. Put it in a header instead.`,
+      `A secret kept in Navie (${names.join(', ')}) can't be in url. Put it in a header instead.`,
     passed: (names: readonly string[]) => `Environment variables passed: ${names.join(', ')}`,
     allowed: (what: string) => `Tools used without asking: ${what}`,
     asksAgain: (what: string) => `\nThe tools that ran without asking (${what}) will ask each time again.`,
     badServer: 'Give name in letters, digits, - and _ (up to 40), type as http, sse or stdio, and url as a URL.',
-    reserved: (name: string) => `"${name}" is the name of one of Meow's own servers, so it can't be used.`,
+    reserved: (name: string) => `"${name}" is the name of one of Navie's own servers, so it can't be used.`,
     stdioCommand: 'A stdio server needs command (the command that starts it).',
     stdioNoUrl: "A stdio server doesn't take url or headers.",
     needsUrl: (type: string) => `A ${type} server needs url.`,
@@ -208,7 +207,7 @@ export const en = {
     keyWritten: (where: string) =>
       `Don't write the key in ${where} itself. Keep it in a secret and write \${NAME} (for example, \${SERVICE_API_KEY}).`,
     ownVariables: (names: readonly string[]) =>
-      `${names.join(', ')} ${names.length > 1 ? 'are' : 'is'} Meow's own, so ${names.length > 1 ? 'they' : 'it'} can't be passed to a server.`,
+      `${names.join(', ')} ${names.length > 1 ? 'are' : 'is'} Navie's own, so ${names.length > 1 ? 'they' : 'it'} can't be passed to a server.`,
     serversMax: (max: number) => `You can add up to ${max} MCP servers.`,
     serverSaved: (name: string) => `Saved the MCP server "${name}".`,
     serverExists: (name: string) => `There is already an MCP server "${name}".`,
@@ -249,9 +248,9 @@ export const en = {
     badSkillName: "The skill's name isn't right.",
   },
   oauth: {
-    pageDone: 'Signed in. Go back to Meow.',
-    pageFailed: "Couldn't sign in. Go back to Meow and try again.",
-    pageStale: 'This sign-in is no longer waiting. Go back to Meow and try again.',
+    pageDone: 'Signed in. Go back to Navie.',
+    pageFailed: "Couldn't sign in. Go back to Navie and try again.",
+    pageStale: 'This sign-in is no longer waiting. Go back to Navie and try again.',
     signedIn: (name: string) => `Signed in to the MCP server "${name}". It works from your next message.`,
     failed: (name: string) => `Couldn't sign in to the MCP server "${name}". Please try again.`,
     expired: (name: string) => `The sign-in to the MCP server "${name}" took over 5 minutes and was stopped.`,
@@ -264,7 +263,7 @@ export const en = {
       'own-authorization': 'This server has its own Authorization header, so it is not signed in to.',
       'no-oauth': "This server doesn't ask for a sign-in.",
       'not-https': "This server's sign-in page isn't https, so it was declined.",
-      'no-registration': 'This server gives no way to register Meow, so it cannot be signed in to yet.',
+      'no-registration': 'This server gives no way to register Navie, so it cannot be signed in to yet.',
       unreachable: "Couldn't reach this server's sign-in.",
       'not-opened': "Couldn't open the browser.",
       failed: "Couldn't start the sign-in.",
@@ -274,7 +273,7 @@ export const en = {
   always: {
     entry: (item: { server: string; uri: string }) => `${item.uri} (${item.server})`,
     unread: (entries: readonly string[]) =>
-      `Couldn't read ${entries.join(', ')} from what Meow always loads. Going on with the rest.`,
+      `Couldn't read ${entries.join(', ')} from what Navie always loads. Going on with the rest.`,
     unreadEntry: (entry: string, why: string) => `${entry} (${why})`,
     noServer: (server: string) => `the MCP server ${server} hasn't been added`,
     timeout: (seconds: number) => `not read within ${seconds} seconds`,

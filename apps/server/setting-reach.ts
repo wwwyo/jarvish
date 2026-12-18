@@ -1,5 +1,5 @@
-import type { AppSettingKey } from '@meow/shared/app-settings.ts';
-import type { StorageKey } from '@meow/shared/storage-keys.ts';
+import type { AppSettingKey } from '@navie/shared/app-settings.ts';
+import type { StorageKey } from '@navie/shared/storage-keys.ts';
 
 import type { SettingKey } from './setting-ledger.ts';
 
@@ -19,8 +19,8 @@ const MODEL_FILE =
   "downloading or deleting a transcription model of up to a few GB, the user's act in the settings window";
 
 export const ROUTES: Record<`${Method} /${string}`, Reach> = {
-  'POST /mcp/:role': { notSetting: "Meow's own MCP servers, one for each role" },
-  'ALL /mcp/:role': { notSetting: "Meow's own MCP servers, refusing other methods" },
+  'POST /mcp/:role': { notSetting: "Navie's own MCP servers, one for each role" },
+  'ALL /mcp/:role': { notSetting: "Navie's own MCP servers, refusing other methods" },
   'POST /claude/sign-in': { notSetting: SIGN_IN },
   'POST /claude/sign-in/code': { notSetting: SIGN_IN },
   'PUT /settings/:key': { tools: ['setting_set'] },
@@ -58,7 +58,7 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /conversations/:id/effort': { setting: 'effort' },
   'POST /conversations/:id/app-calls/:callId': { notSetting: 'the panel answering settings_read or setting_set' },
   'POST /conversations/:id/selection-calls/:callId': {
-    notSetting: 'the panel answering what text is selected for screen_look',
+    notSetting: 'the panel answering what text is selected for get_pointer',
   },
 };
 
@@ -100,7 +100,7 @@ export const NATIVE: Record<string, Reach> = {
   hide_edge: { notSetting: WINDOW },
   focus_edge: { notSetting: WINDOW },
   release_edge: { notSetting: WINDOW },
-  selected_text: { tools: ['screen_look'] },
+  selected_text: { tools: ['get_pointer'] },
 };
 
 export const STORED: Record<StorageKey, Reach> = {

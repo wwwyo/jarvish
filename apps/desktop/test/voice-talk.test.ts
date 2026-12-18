@@ -1,4 +1,4 @@
-import type { EdgeCard, Looking, ScreenPoint } from '@meow/shared/edge-card.ts';
+import type { EdgeCard, Looking, ScreenPoint } from '@navie/shared/edge-card.ts';
 import { describe, expect, it } from 'vitest';
 
 import { joined, Talk } from '../app/voice-talk.ts';
@@ -64,14 +64,14 @@ describe('talking by voice', () => {
     expect(sent).toEqual(['ふどきについて教えて']);
   });
 
-  it('hands the words back to be sent again when Meow cannot be reached', async () => {
+  it('hands the words back to be sent again when Navie cannot be reached', async () => {
     const { talk, sent, unsent } = talking([new Error('down')]);
     await talk.heard('hi again');
     expect(sent).toEqual(['hi again']);
     expect(unsent).toEqual(['hi again']);
   });
 
-  it('sends "stop" as words to the turn at work: Meow stops it itself', async () => {
+  it('sends "stop" as words to the turn at work: Navie stops it itself', async () => {
     const { talk, sent, done } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't1', seq: 2, added: true },
@@ -95,7 +95,7 @@ describe('talking by voice', () => {
     expect(done.aborts).toBe(0);
   });
 
-  it('joins words said right after a turn silence ended, before Meow answered, and drops the turn sent', async () => {
+  it('joins words said right after a turn silence ended, before Navie answered, and drops the turn sent', async () => {
     const { talk, sent, done, event, clock } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
@@ -111,7 +111,7 @@ describe('talking by voice', () => {
     event({ type: 'turn-end', turnId: 't1', reason: 'aborted' });
   });
 
-  it('joins words said again after a turn Smart Turn was sure of on a new line, so Meow answers once', async () => {
+  it('joins words said again after a turn Smart Turn was sure of on a new line, so Navie answers once', async () => {
     const { talk, sent, done, clock } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
@@ -125,7 +125,7 @@ describe('talking by voice', () => {
     expect(done.aborts).toBe(1);
   });
 
-  it('joins new words when Meow began answering while the owner talked, and drops that answer', async () => {
+  it('joins new words when Navie began answering while the owner talked, and drops that answer', async () => {
     const { talk, sent, done, event, clock } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
@@ -170,7 +170,7 @@ describe('talking by voice', () => {
     expect(sent).toEqual(['ペット開いて', 'ペット開いて\n設定']);
   });
 
-  it('joins however long the answer takes, and sends new words alone once Meow has shown words, acted or asked', async () => {
+  it('joins however long the answer takes, and sends new words alone once Navie has shown words, acted or asked', async () => {
     const shown = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
@@ -229,12 +229,12 @@ describe('talking by voice', () => {
   it('joins Japanese without a space and other languages with one', () => {
     expect(joined('今日の予定は', '何がある？')).toBe('今日の予定は何がある？');
     expect(joined("What's on ", 'today?')).toBe("What's on today?");
-    expect(joined('Meow で', 'search して')).toBe('Meow でsearch して');
+    expect(joined('Navie で', 'search して')).toBe('Navie でsearch して');
   });
 });
 
 describe('answering sooner', () => {
-  it('gets Meow ready when the owner starts talking, at most once every few seconds, and after a clear', () => {
+  it('gets Navie ready when the owner starts talking, at most once every few seconds, and after a clear', () => {
     const { talk, event, warmed, clock } = talking();
     talk.warm();
     talk.warm();

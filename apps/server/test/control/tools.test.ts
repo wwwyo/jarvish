@@ -1,5 +1,5 @@
-import { type ActionRequest, ALLOW, DENY } from '@meow/shared/action.ts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { type ActionRequest, ALLOW, DENY } from '@navie/shared/action.ts';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
@@ -91,7 +91,7 @@ function setup(options: Setup = {}) {
 }
 
 const WINDOW = { pid: 501, window_id: 7 };
-const SESSION = { session: 'meow' };
+const SESSION = { session: 'navie' };
 
 describe('the tools for the Mac', () => {
   it("offers Cua Driver's reading tools under their own names, and none that acts", () => {
@@ -113,7 +113,7 @@ describe('the tools for the Mac', () => {
     for (const name of names) expect(name.startsWith('agent_')).toBe(false);
   });
 
-  it("keeps the driver's own session and output arguments out of what Meow is shown", () => {
+  it("keeps the driver's own session and output arguments out of what Navie is shown", () => {
     const schema = driverSchema({
       type: 'object',
       properties: {
@@ -170,23 +170,23 @@ describe('the tools for the Mac', () => {
     expect(checks).toEqual([{ name: 'check_permissions', args: { prompt: false } }]);
   });
 
-  it('never reads Meow itself', async () => {
+  it('never reads Navie itself', async () => {
     const it = setup({ ownPids: [4242] });
     for (const [tool, input] of [
       ['get_window_state', { pid: 4242, window_id: 1 }],
-      ['list_windows', { app: 'Meow' }],
+      ['list_windows', { app: 'Navie' }],
       ['list_windows', { app: 'dev.wwwyo.jarvis' }],
     ] as const) {
       const result = await it.call(tool, input);
       expect(result.isError).toBe(true);
-      expect(result.content[0]).toMatchObject({ text: expect.stringContaining("Meow's own windows") });
+      expect(result.content[0]).toMatchObject({ text: expect.stringContaining("Navie's own windows") });
     }
     expect(it.driven()).toEqual([]);
     expect(targetsOwnApp({ steps: [{ pid: 4242 }] }, [4242])).toBe(true);
     expect(targetsOwnApp({ pid: 501, name: 'Safari' }, [4242])).toBe(false);
   });
 
-  it('never reads the whole desktop or a window of Meow named by id', async () => {
+  it('never reads the whole desktop or a window of Navie named by id', async () => {
     const it = setup({
       ownPids: [4242],
       driverAnswer: (name, args) =>
@@ -194,7 +194,7 @@ describe('the tools for the Mac', () => {
           ? {
               ok: true,
               content: [],
-              structured: { windows: [{ window_id: 99, pid: 4242, title: 'Meow' }] },
+              structured: { windows: [{ window_id: 99, pid: 4242, title: 'Navie' }] },
               isError: false,
             }
           : { ok: true, content: [{ type: 'text', text: `${name} done` }], structured: null, isError: false },
@@ -204,13 +204,13 @@ describe('the tools for the Mac', () => {
       expect(desktop.content[0]).toMatchObject({ text: expect.stringContaining('whole desktop') });
     }
     const own = await it.call('get_window_state', { pid: 501, window_id: 99 });
-    expect(own.content[0]).toMatchObject({ text: expect.stringContaining("Meow's own windows") });
+    expect(own.content[0]).toMatchObject({ text: expect.stringContaining("Navie's own windows") });
     expect(it.driven().map((entry) => entry.name)).toEqual(['list_windows']);
     await it.call('get_window_state', WINDOW);
     expect(it.driven().at(-1)?.name).toBe('get_window_state');
   });
 
-  it('refuses the arguments Meow keeps from the driver', async () => {
+  it('refuses the arguments Navie keeps from the driver', async () => {
     const it = setup();
     const refused = await it.call('get_window_state', { ...WINDOW, screenshot_out_file: '/tmp/shot.png' });
     expect(refused.content[0]).toMatchObject({ text: expect.stringContaining('screenshot_out_file') });
@@ -228,7 +228,7 @@ describe('the tools for the Mac', () => {
     expect(asked.driven()).toEqual([]);
   });
 
-  it('reads nothing in a window named by id when it cannot check the window is not Meow', async () => {
+  it('reads nothing in a window named by id when it cannot check the window is not Navie', async () => {
     for (const listed of [
       { ok: true, content: [{ type: 'text', text: 'no such app' }], structured: null, isError: true },
       { ok: true, content: [], structured: { apps: [] }, isError: false },
@@ -261,7 +261,7 @@ describe('the tools for the Mac', () => {
     expect(first.content[0]).toMatchObject({ text: expect.stringContaining('not yours to look into or repair') });
     expect(second.content[0]).toEqual(first.content[0]);
     expect(it.notices).toEqual([
-      "Meow's tool for reading the Mac (Cua Driver) didn't run: spawn cua-driver ENOENT more. Run bun run sidecars in the jarvish folder, or reinstall Meow, then restart it.",
+      "Navie's tool for reading the Mac (Cua Driver) didn't run: spawn cua-driver ENOENT more. Run bun run sidecars in the jarvish folder, or reinstall Navie, then restart it.",
     ]);
   });
 });

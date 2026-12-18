@@ -1,4 +1,4 @@
-import { type ActionRequest, ALLOW, ALWAYS, DENY, formValues } from '@meow/shared/action.ts';
+import { type ActionRequest, ALLOW, ALWAYS, DENY, formValues } from '@navie/shared/action.ts';
 import { describe, expect, it } from 'vitest';
 
 import { alwaysOptions, permissionOptions, pickedByWords, pickOption } from '../answers.ts';
@@ -19,7 +19,7 @@ const CITIES: ActionRequest = {
   ],
 };
 
-const CALLS = ['ミャウ', 'Meow'];
+const CALLS = ['ミャウ', 'Navie'];
 
 const MCP_TOOL: ActionRequest = {
   kind: 'permission',
@@ -83,9 +83,9 @@ describe('reading words as an answer', () => {
   });
 
   it('never lets a calling phrase turn a no into a yes', () => {
-    const calls = ["Don't", 'Meow'];
+    const calls = ["Don't", 'Navie'];
     expect(pickOption(PERMISSION, "Don't allow", calls)).not.toBe(ALLOW);
-    expect(pickOption(PERMISSION, 'Meow, allow', calls)).toBe(ALLOW);
+    expect(pickOption(PERMISSION, 'Navie, allow', calls)).toBe(ALLOW);
   });
 
   it('picks a whole label even when it is a calling phrase or a long one', () => {
@@ -108,7 +108,7 @@ describe('reading words as an answer', () => {
       ],
     };
     expect(pickOption(config, 'Use the current configuration.', CALLS)).toBe('current');
-    expect(pickOption(config, 'Meow, use the current configuration', CALLS)).toBe('current');
+    expect(pickOption(config, 'Navie, use the current configuration', CALLS)).toBe('current');
   });
 
   it('never picks by a number: the owner says the words on the button', () => {

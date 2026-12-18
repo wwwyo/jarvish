@@ -1,4 +1,4 @@
-import { PERMISSION_MODES, type PermissionMode } from '@meow/shared/permission-mode.ts';
+import { PERMISSION_MODES, type PermissionMode } from '@navie/shared/permission-mode.ts';
 import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
 import { useState } from 'react';

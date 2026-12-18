@@ -67,8 +67,8 @@ pub(crate) fn models_dir(dir: &Path) -> PathBuf {
 
 pub(crate) fn open_options() -> OpenOptions {
     OpenOptions {
-        speech_program: sidecar("speech", "MEOW_SPEECH"),
-        fluid_program: sidecar("fluid", "MEOW_FLUID"),
+        speech_program: sidecar("speech", "NAVIE_SPEECH"),
+        fluid_program: sidecar("fluid", "NAVIE_FLUID"),
     }
 }
 
@@ -408,7 +408,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("meow-voice-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("navie-voice-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
     }

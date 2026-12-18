@@ -1,4 +1,4 @@
-import { SELECTED_MAX_CHARACTERS, type SelectionCall, type WindowBounds } from '@meow/shared/selection.ts';
+import { SELECTED_MAX_CHARACTERS, type SelectionCall, type WindowBounds } from '@navie/shared/selection.ts';
 import { z } from 'zod';
 
 import { type Broadcaster, PanelCalls, type PanelFailed } from './app-calls.ts';

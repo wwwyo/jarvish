@@ -1,4 +1,4 @@
-import { shownText, textPieces } from '@meow/shared/links.ts';
+import { shownText, textPieces } from '@navie/shared/links.ts';
 
 import type { Item, OrbState } from './conversation.ts';
 
