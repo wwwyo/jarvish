@@ -85,10 +85,6 @@ export const DRIVER_TOOLS: Record<string, DriverSpec> = {
   },
   zoom: { title: 'Look closer', description: "Looks closer at part of a window's picture." },
   verify_state: { title: 'Check a window', description: 'Waits until a window shows what is expected.' },
-  get_browser_state: {
-    title: 'Read a Chrome tab',
-    description: "Reads a tab of the user's Chrome as a snapshot with refs.",
-  },
   get_guide: { title: "Read the driver's guide", description: "Gives Cua Driver's guide to a topic." },
 };
 

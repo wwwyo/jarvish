@@ -1652,8 +1652,10 @@ button.context {
 
 @media (prefers-reduced-motion: reduce) {
   .notch-signal,
-  .notch-signal .notch-bar,
-  .notch-line-reaction,
+  .notch-signal .notch-bar {
+    animation: none !important;
+  }
+
   .notch-bar,
   .notch-signal[data-ring] .notch-bar {
     transition: none;
@@ -1808,21 +1810,6 @@ button.context {
 
 .notch .type-box::-webkit-scrollbar {
   display: none;
-}
-
-.notch .said-reaction {
-  position: absolute;
-  bottom: -12px;
-  left: -6px;
-  min-width: 18px;
-  padding: 1px 5px;
-  border: 1px solid color-mix(in srgb, var(--white) 14%, transparent);
-  border-radius: 12px;
-  background: var(--gray-171);
-  font-size: 13px;
-  line-height: 18px;
-  text-align: center;
-  animation: reaction-pop 360ms var(--ease-out) both;
 }
 
 .notch .type-box[data-hearing] {

@@ -97,8 +97,16 @@ describe('the tools for the Mac', () => {
   it("offers Cua Driver's reading tools under their own names, and none that acts", () => {
     const it = setup();
     const names = [...it.tools.keys()];
-    expect(names).toEqual(expect.arrayContaining(['get_window_state', 'list_windows', 'get_browser_state', 'zoom']));
-    for (const acting of ['click', 'type_text', 'launch_app', 'browser_navigate', 'browser_prepare', 'kill_app']) {
+    expect(names).toEqual(expect.arrayContaining(['get_window_state', 'list_windows', 'zoom']));
+    for (const acting of [
+      'click',
+      'type_text',
+      'launch_app',
+      'browser_navigate',
+      'browser_prepare',
+      'get_browser_state',
+      'kill_app',
+    ]) {
       expect(names).not.toContain(acting);
     }
     expect(names).not.toContain('check_permissions');

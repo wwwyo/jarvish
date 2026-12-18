@@ -434,8 +434,9 @@ describe("Meow's own MCP servers", () => {
     const connected = await connect(s, context.mcp.token);
     const client = throughControl(connected, s.meowControl, context);
     const names = (await connected.listTools()).tools.map((tool) => tool.name);
-    expect(names).toEqual(expect.arrayContaining(['list_windows', 'get_window_state', 'get_browser_state']));
+    expect(names).toEqual(expect.arrayContaining(['list_windows', 'get_window_state']));
     expect(names).not.toContain('click');
+    expect(names).not.toContain('get_browser_state');
 
     const call = client.callTool({ name: 'get_window_state', arguments: { pid: 501, window_id: 7 } });
     const action = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));

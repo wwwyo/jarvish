@@ -24,7 +24,7 @@ jarvish/
 │   │   ├── claude-code/ The Claude Code adapter: the Agent SDK's query with hook callbacks (PreToolUse runs the control), permission questions; a PTY only for signing in
 │   │   ├── memory/      The memory: MEMORY.md, facts, the raw log, dreaming (each day at the hour the owner picks, and the files or folders the owner asks Meow to bring in), its MCP tools and /memory routes
 │   │   ├── pi/          The Pi adapter (MEOW_HARNESS=pi): pi-agent-core in process, Meow's own MCP servers' tools and the owner's, the control in beforeToolCall
-│   │   └── control/     The control (control.ts: allow, ask on the card or deny every MCP tool call, run in the adapters' hooks) and the tools that read the Mac: Cua Driver's reading tools (apps, windows and the user's own Chrome, run as an MCP server over stdio) and the allow/ask/deny policy
+│   │   └── control/     The control (control.ts: allow, ask on the card or deny every MCP tool call, run in the adapters' hooks) and the tools that read the Mac: Cua Driver's reading tools (apps and windows, run as an MCP server over stdio) and the allow/ask/deny policy
 │   └── fluid/           FluidAudio's worker (Swift, Apple silicon): Cohere Transcribe 2.0 on Core ML, speaking speech.cpp's worker protocol, shipped beside the app by scripts/sidecars.ts
 ├── packages/
 │   ├── shared/          @meow/shared: what apps/server/ and apps/desktop/ both use, in src/ (below)

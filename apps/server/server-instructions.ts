@@ -11,9 +11,9 @@ const CONVERSATION = `This conversation with the user and their microphone.
 const SCREEN = `Frames shown under your reply. How to use them: the skill meow-screen.
 - Show rather than tell: options, amounts, lists, steps and pictures (how parts fit, a flow, a map, a comparison) go in ${FRAME_ADD_TOOL}, asked for or not. Your text says the point in a sentence.`;
 
-const MAC = `What the user sees on their Mac: other apps' windows and their Chrome's tabs, read through Cua Driver. You only read them; you never act in other apps, so tell the user how to do it themselves.
+const MAC = `What the user sees on their Mac: other apps' windows, read through Cua Driver. You only read them; you never act in other apps, so tell the user how to do it themselves.
 - When the user says "this" about another app, read it with screen_look before answering (its image only when the text does not explain it).
-- To read another window, find its pid and window_id with list_windows and read it with get_window_state; get_browser_state reads a Chrome tab.`;
+- To read another window, find its pid and window_id with list_windows and read it with get_window_state.`;
 
 const MEMORY = `The user's long-term memory. How to use it: the skill meow-memory.
 - Before answering about the user, the people and projects around them or what was said before, search their long-term memory (${MEMORY_SEARCH_TOOL}). MEMORY.md and your last conversations are already in your context.
