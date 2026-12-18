@@ -35,6 +35,13 @@ describe('the window the user meant', () => {
     });
   });
 
+  it("takes the front app's titled window over an untitled one above it", () => {
+    const button = window(1, 3, { pid: 7, bounds: { x: 100, y: 100, width: 106, height: 96 } });
+    const document = window(2, 2, { pid: 7, title: 'Untitled' });
+    const other = window(3, 1, { title: 'Elsewhere' });
+    expect(meant([other, document, button], { x: 10, y: 10 }, [])?.window.window_id).toBe(2);
+  });
+
   it("skips Navie's own windows in front", () => {
     expect(meant([window(1, 1), window(2, 2, { pid: 99 })], { x: 10, y: 10 }, [99])?.window.window_id).toBe(1);
   });
