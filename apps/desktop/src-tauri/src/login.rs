@@ -60,15 +60,9 @@ pub(crate) fn follow_the_app() {
     }
 }
 
-const EARLIER: [&str; 2] = [
-    "/Meow.app/Contents/MacOS/meow",
-    "/Jarvis.app/Contents/MacOS/jarvis",
-];
-
 fn moved_agent(kept: Option<&str>, program: &str, exists: impl Fn(&str) -> bool) -> Option<String> {
     let opened = opened_at_login(kept?)?;
-    let left_behind = !exists(&opened) || EARLIER.iter().any(|earlier| opened.ends_with(earlier));
-    (left_behind && opened != program && in_app_bundle(program)).then(|| agent(program))
+    (!exists(&opened) && opened != program && in_app_bundle(program)).then(|| agent(program))
 }
 
 fn opened_at_login(agent: &str) -> Option<String> {
@@ -170,20 +164,10 @@ mod tests {
 
     #[test]
     fn moves_opening_at_login_only_from_an_app_left_behind() {
-        let jarvis = "/Users/me/jarvish/src-tauri/target/release/bundle/macos/Jarvis.app/Contents/MacOS/jarvis";
         let now = "/Users/me/jarvish/apps/desktop/src-tauri/target/release/bundle/macos/Navie.app/Contents/MacOS/navie";
         let elsewhere = "/Users/me/worktrees/a & b/Navie.app/Contents/MacOS/navie";
         let all_there = |_: &str| true;
         let none_there = |_: &str| false;
-        assert_eq!(
-            moved_agent(Some(&agent(jarvis)), now, all_there),
-            Some(agent(now))
-        );
-        let meow = "/Users/me/jarvish/apps/desktop/src-tauri/target/release/bundle/macos/Meow.app/Contents/MacOS/meow";
-        assert_eq!(
-            moved_agent(Some(&agent(meow)), now, all_there),
-            Some(agent(now))
-        );
         assert_eq!(moved_agent(Some(&agent(elsewhere)), now, all_there), None);
         assert_eq!(
             moved_agent(Some(&agent(elsewhere)), now, none_there),
@@ -193,7 +177,7 @@ mod tests {
         assert_eq!(moved_agent(None, now, none_there), None);
         assert_eq!(
             moved_agent(
-                Some(&agent(jarvis)),
+                Some(&agent(elsewhere)),
                 "/Users/me/jarvish/apps/desktop/src-tauri/target/debug/navie",
                 none_there
             ),

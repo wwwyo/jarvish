@@ -143,7 +143,6 @@ const FORMER_SOULS = new Set([
   'f27385e9120ab7a1a538e5b67a7767fd94f3085e4aaee2a5d7dbe21ee5f03fe2',
   'c1ecb1084bf3233140002831d3ff537b45f82db6571cda92ac37ca2289da7e26',
   '9469369f40876f0935d1034fcf999eea0fa8483232c2309b6895dfbaae53ff35',
-  'e774876e1f4018d04d1957c6c6f48d9abcaf33c9670f69af1dfde059c358be38',
 ]);
 
 export function ensureSoul(dataDir: string): string {
