@@ -60,6 +60,7 @@ describe('what Navie always loads', () => {
     'former-soul-5.md',
     'former-soul-6.md',
     'former-soul-7.md',
+    'former-soul-8.md',
   ])('brings a SOUL.md the owner never edited (%s) up to the new starter', (former) => {
     const { s } = start();
     const path = join(s.dir, 'SOUL.md');

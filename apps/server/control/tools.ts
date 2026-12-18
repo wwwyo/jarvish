@@ -216,7 +216,7 @@ function registerPointer(server: McpServer, look: PointerLook, passed: Passed): 
       if (!snapshot) return success(NOTHING_SEEN);
       const read = lookedAt(snapshot);
       const empty = read.around.length === 0 && !read.selected;
-      const notes = [empty ? NOTHING_READ : null, read.partial ? PARTIAL : null, snapshot.image ? null : NO_PICTURE]
+      const notes = (snapshot.image ? [empty ? NOTHING_READ : null, read.partial ? PARTIAL : null] : [NO_PICTURE])
         .filter((note) => note !== null)
         .map((note) => `\n${note}`)
         .join('');

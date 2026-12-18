@@ -220,6 +220,19 @@ describe('get_pointer: the front window, as Cua Driver read it when the user fin
     expect(content[0]?.text?.endsWith(NO_PICTURE)).toBe(true);
   });
 
+  it('says only that no picture was taken when the window has no text either', async () => {
+    const { send, look } = await looking({
+      pointer: { x: 640, y: 310 },
+      windows: [SAFARI],
+      image: false,
+      state: { elements: [], observations: [] },
+    });
+    await send('これ何？', 'k1', true);
+    const text = (await look()).content[0]?.text ?? '';
+    expect(text.endsWith(NO_PICTURE)).toBe(true);
+    expect(text).not.toContain(NOTHING_READ);
+  });
+
   it('hands over no picture larger than an image the model takes', async () => {
     const huge = 'A'.repeat(MAX_IMAGE_BASE64 + 4);
     const { send, look } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI], image: huge });
