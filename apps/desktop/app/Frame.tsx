@@ -1,4 +1,4 @@
-import { FRAME } from '@meow/shared/desktop.ts';
+import { FRAME } from '@navie/shared/desktop.ts';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 
@@ -41,7 +41,7 @@ export function Frame({ title, html, onSay }: Props) {
       // oxlint-disable-next-line jarvish/no-comments
       // The iframe is sandboxed with an opaque origin, so its messages can only be addressed to '*'.
       if (data[FRAME.readyKey] === true) target.postMessage({ [FRAME.documentKey]: doc }, '*');
-      const value = data.meowFrameHeight;
+      const value = data.navieFrameHeight;
       if (typeof value === 'number' && Number.isFinite(value)) setHeight(Math.min(MAX_HEIGHT, Math.ceil(value)));
       const said = saidInIframe(data, navigator.userActivation?.isActive === true);
       if (said !== null) latest.current.onSay(said);

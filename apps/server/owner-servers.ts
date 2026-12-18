@@ -146,7 +146,7 @@ export class OwnerServers {
       if (!server) return;
       if (result.status === 'fulfilled') connected.push(result.value);
       else {
-        console.error(`[meow] could not connect the MCP server ${server.name}:`, result.reason);
+        console.error(`[navie] could not connect the MCP server ${server.name}:`, result.reason);
         failed.push(server.label);
       }
     });
@@ -158,7 +158,7 @@ export class OwnerServers {
   async #connectOne(server: OwnerServer): Promise<Connected> {
     const timeout = this.#options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
     const client = new Client(
-      { name: 'meow-owner-servers', version: '0.1.0' },
+      { name: 'navie-owner-servers', version: '0.1.0' },
       { capabilities: { elicitation: { form: {}, url: {} } } },
     );
     client.setRequestHandler(ElicitRequestSchema, async (request) => {

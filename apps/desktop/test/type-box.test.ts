@@ -7,7 +7,7 @@ function element(...parts: string[]) {
 }
 
 describe('the box in the open card', () => {
-  it('gets Meow ready once, when the owner starts typing', () => {
+  it('gets Navie ready once, when the owner starts typing', () => {
     expect(startsTyping('', 'h')).toBe(true);
     expect(startsTyping('  ', 'こ')).toBe(true);
     expect(startsTyping('h', 'he')).toBe(false);

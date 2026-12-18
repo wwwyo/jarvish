@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { PERMISSION_MODES, type PermissionMode } from '@meow/shared/permission-mode.ts';
+import { PERMISSION_MODES, type PermissionMode } from '@navie/shared/permission-mode.ts';
 import { Hono } from 'hono';
 import { z } from 'zod';
 

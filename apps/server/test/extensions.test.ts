@@ -66,7 +66,7 @@ async function answer(s: Setup, choice: string, nth = 1, values?: Record<string,
   return Object.assign(action, { taken: response.status === 204 });
 }
 
-describe('what the owner adds to Meow', () => {
+describe('what the owner adds to Navie', () => {
   it('keeps an MCP server only once the owner allows it on the card', async () => {
     const { s, client } = await started();
     const notion = {
@@ -389,7 +389,7 @@ describe('what the owner adds to Meow', () => {
     expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
   });
 
-  it('refuses a key written as it is, the names of Meow’s own servers, and a server missing its parts', () => {
+  it('refuses a key written as it is, the names of Navie’s own servers, and a server missing its parts', () => {
     expect(
       checkMcpServer(
         { name: 'x', type: 'http', url: 'https://x.dev/mcp', headers: { Authorization: 'Bearer abc' } },
@@ -397,7 +397,7 @@ describe('what the owner adds to Meow', () => {
       ),
     ).toMatch(/Keep it in a secret/);
     for (const name of ['mac', 'memory']) {
-      expect(checkMcpServer({ name, type: 'http', url: 'https://x.dev/mcp' }, en)).toMatch(/Meow's own servers/);
+      expect(checkMcpServer({ name, type: 'http', url: 'https://x.dev/mcp' }, en)).toMatch(/Navie's own servers/);
     }
     expect(checkMcpServer({ name: 'x', type: 'stdio' }, en)).toMatch(/command/);
     expect(checkMcpServer({ name: 'x', type: 'http' }, en)).toMatch(/url/);
@@ -405,7 +405,7 @@ describe('what the owner adds to Meow', () => {
     expect(checkMcpServer({ name: 'bad name', type: 'http', url: 'https://x.dev' }, en)).toMatch(/name/);
   });
 
-  it('refuses a key written out in a url, an argument or around a placeholder, and Meow’s own variables', () => {
+  it('refuses a key written out in a url, an argument or around a placeholder, and Navie’s own variables', () => {
     const http = (extra: Record<string, unknown>) => ({ name: 'x', type: 'http', url: 'https://x.dev/mcp', ...extra });
     const stdio = (args: string[], env: string[] = []) => ({ name: 'x', type: 'stdio', command: 'run', args, env });
     expect(checkMcpServer(http({ headers: { Authorization: `Bearer sk-live${placeholder('X')}` } }), en)).toMatch(
@@ -417,7 +417,7 @@ describe('what the owner adds to Meow', () => {
     expect(checkMcpServer(http({ url: 'https://me:secret@x.dev/mcp' }), en)).toMatch(/user name or password/);
     expect(checkMcpServer(stdio(['--token=abc']), en)).toMatch(/--token/);
     expect(checkMcpServer(stdio(['--api-key', 'abc']), en)).toMatch(/--api-key/);
-    expect(checkMcpServer(stdio(['--api-key', placeholder('MEOW_CLIENT_TOKEN')]), en)).toMatch(/MEOW_CLIENT_TOKEN/);
+    expect(checkMcpServer(stdio(['--api-key', placeholder('NAVIE_CLIENT_TOKEN')]), en)).toMatch(/NAVIE_CLIENT_TOKEN/);
     expect(checkMcpServer(stdio([], ['ANTHROPIC_API_KEY']), en)).toMatch(/ANTHROPIC_API_KEY/);
 
     expect(checkMcpServer(http({ url: `https://x.dev/mcp?api_key=${placeholder('X_KEY')}` }), en)).toMatchObject({
@@ -429,9 +429,9 @@ describe('what the owner adds to Meow', () => {
   });
 
   it('fills a placeholder for Pi only when it may reach a server', () => {
-    const env = { SERVICE_API_KEY: 'k', MEOW_CLIENT_TOKEN: 'j', ANTHROPIC_API_KEY: 'a' };
+    const env = { SERVICE_API_KEY: 'k', NAVIE_CLIENT_TOKEN: 'j', ANTHROPIC_API_KEY: 'a' };
     expect(fillPlaceholders(`Bearer ${placeholder('SERVICE_API_KEY')}`, env)).toBe('Bearer k');
-    expect(fillPlaceholders(`${placeholder('MEOW_CLIENT_TOKEN')}${placeholder('ANTHROPIC_API_KEY')}`, env)).toBe('');
+    expect(fillPlaceholders(`${placeholder('NAVIE_CLIENT_TOKEN')}${placeholder('ANTHROPIC_API_KEY')}`, env)).toBe('');
   });
 
   it('names the placeholders a server reads', () => {
@@ -502,7 +502,7 @@ describe('what the owner adds to Meow', () => {
   });
 
   it('writes the skills into Claude Code’s folder and removes only its own', () => {
-    const folder = mkdtempSync(join(tmpdir(), 'meow-skills-'));
+    const folder = mkdtempSync(join(tmpdir(), 'navie-skills-'));
     try {
       mkdirSync(join(folder, 'mine'));
       writeFileSync(join(folder, 'mine', 'SKILL.md'), 'own');

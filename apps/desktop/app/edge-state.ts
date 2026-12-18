@@ -1,4 +1,4 @@
-import type { EdgeCard } from '@meow/shared/edge-card.ts';
+import type { EdgeCard } from '@navie/shared/edge-card.ts';
 
 import { afterAnswered, pickCard } from './action-stack.ts';
 import { browserStorage, store, stored } from './storage.ts';

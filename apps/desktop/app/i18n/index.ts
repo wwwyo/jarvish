@@ -1,4 +1,4 @@
-import { DEFAULT_LANGUAGE, firstLanguage, isLanguage, type Language, LANGUAGES } from '@meow/shared/language.ts';
+import { DEFAULT_LANGUAGE, firstLanguage, isLanguage, type Language, LANGUAGES } from '@navie/shared/language.ts';
 import { useEffect, useMemo, useState } from 'react';
 
 import { settingsChanged } from '../settings.ts';
@@ -12,7 +12,7 @@ export type Word = { [K in keyof Messages]: Messages[K] extends string ? K : nev
 export { DEFAULT_LANGUAGE, LANGUAGES };
 
 const CATALOGS: Record<Language, Messages> = { en, ja };
-const CHANGED_IN_THIS_WINDOW = 'meow-language';
+const CHANGED_IN_THIS_WINDOW = 'navie-language';
 
 export function messagesFor(language: Language): Messages {
   return CATALOGS[language];
@@ -76,8 +76,8 @@ export function useLanguage(): Language {
   return language;
 }
 
-const NAME_CHANGED = 'meow-assistant-name';
-export const APP_NAME = 'Meow';
+const NAME_CHANGED = 'navie-assistant-name';
+export const APP_NAME = 'Navie';
 
 const ABOUT_THE_APP: ReadonlySet<keyof Messages> = new Set<keyof Messages>([
   'micNotAllowed',
@@ -111,7 +111,7 @@ export async function changeAssistant(
   return saved.value;
 }
 
-const ASSISTANT_NAME = /\bMeow\b|ミャウ/g;
+const ASSISTANT_NAME = /\bNavie\b|ミャウ/g;
 
 export function named(messages: Messages, name: string): Messages {
   if (name === APP_NAME) return messages;

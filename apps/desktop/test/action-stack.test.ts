@@ -1,4 +1,4 @@
-import type { PastAction } from '@meow/server/events.ts';
+import type { PastAction } from '@navie/server/events.ts';
 import { describe, expect, it } from 'vitest';
 
 import {

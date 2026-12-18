@@ -1,7 +1,7 @@
-import type { LiveEvent } from '@meow/server/events.ts';
-import { EVENTS } from '@meow/shared/desktop.ts';
-import { type Looking, LOOKING_AT_NOTHING } from '@meow/shared/edge-card.ts';
-import { type SentImage, thumbUrl } from '@meow/shared/images.ts';
+import type { LiveEvent } from '@navie/server/events.ts';
+import { EVENTS } from '@navie/shared/desktop.ts';
+import { type Looking, LOOKING_AT_NOTHING } from '@navie/shared/edge-card.ts';
+import { type SentImage, thumbUrl } from '@navie/shared/images.ts';
 import { listen } from '@tauri-apps/api/event';
 import { Button } from '@ui-sdk/react/button';
 import { createInputController, Textarea } from '@ui-sdk/react/textarea';
@@ -824,7 +824,7 @@ export function ExchangeItem({
     }
     case 'assistant':
       return item.parts.some((part) => part.type !== 'text') || answerText(item) ? (
-        <div className={`said said-meow${item.failed ? ' said-failed' : ''}`}>
+        <div className={`said said-navie${item.failed ? ' said-failed' : ''}`}>
           <ReplyParts reply={item} t={t} frames={frames} framesWait={framesWait} />
         </div>
       ) : null;

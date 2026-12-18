@@ -1,7 +1,7 @@
-import type { ContextUse, ModelInfo, NoticeKind } from '@meow/server/events.ts';
-import { type ActionRequest } from '@meow/shared/action.ts';
-import { saidByUser } from '@meow/shared/turn-from.ts';
-import { foldWork, isWorkEvent, type Work } from '@meow/shared/work.ts';
+import type { ContextUse, ModelInfo, NoticeKind } from '@navie/server/events.ts';
+import { type ActionRequest } from '@navie/shared/action.ts';
+import { saidByUser } from '@navie/shared/turn-from.ts';
+import { foldWork, isWorkEvent, type Work } from '@navie/shared/work.ts';
 
 import type { StoredEvent } from './wrapper.ts';
 

@@ -1,4 +1,4 @@
-import { type ActionRequest, ALLOW, ALWAYS } from '@meow/shared/action.ts';
+import { type ActionRequest, ALLOW, ALWAYS } from '@navie/shared/action.ts';
 
 import { alwaysOptions, permissionOptions } from '../answers.ts';
 import type { ToolPermissions } from '../tool-permissions.ts';
@@ -14,9 +14,9 @@ export const CONNECTOR_PREFIX = `mcp__${CONNECTOR_SERVER}`;
 export const FORBIDDEN = "The user's settings forbid this kind of step.";
 export const NOT_ALLOWED = 'The user did not allow it.';
 export const NOT_PASSED =
-  "This call did not pass Meow's control, so it did not run. Call the tool as an ordinary tool call, not from code.";
+  "This call did not pass Navie's control, so it did not run. Call the tool as an ordinary tool call, not from code.";
 export const NOT_REACHABLE =
-  "Meow reaches only its own MCP servers, the servers the user added, their plugins' servers and the claude.ai connectors, so this tool does not run.";
+  "Navie reaches only its own MCP servers, the servers the user added, their plugins' servers and the claude.ai connectors, so this tool does not run.";
 export const MAX_DETAIL = 1_000;
 export const TOO_LONG_TO_ASK =
   'This step is too long to show in full on the confirmation card. Make it shorter or split it into several steps, so the user can check what it does.';

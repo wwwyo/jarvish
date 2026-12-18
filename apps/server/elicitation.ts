@@ -5,7 +5,7 @@ import {
   ALLOW,
   DENY,
   type FormValues,
-} from '@meow/shared/action.ts';
+} from '@navie/shared/action.ts';
 
 import { permissionOptions } from './answers.ts';
 import type { NoticeKind } from './events.ts';

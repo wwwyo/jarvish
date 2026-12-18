@@ -1,4 +1,4 @@
-import type { TextPiece } from '@meow/shared/links.ts';
+import type { TextPiece } from '@navie/shared/links.ts';
 import { Fragment } from 'react';
 
 import { openWebLink } from './wrapper.ts';

@@ -1,11 +1,11 @@
-import type { Effort } from '@meow/shared/effort.ts';
+import type { Effort } from '@navie/shared/effort.ts';
 
 import type { FactKind } from '../wrapper.ts';
 import type { Messages } from './en.ts';
 
 export const ja: Messages = {
-  panelTitle: 'Meow',
-  settingsTitle: 'Meow の設定',
+  panelTitle: 'Navie',
+  settingsTitle: 'Navie の設定',
 
   exchangeLabel: '直近のやりとり',
   replyLabel: '返事',
@@ -15,7 +15,7 @@ export const ja: Messages = {
   copy: 'コピー',
   copied: 'コピーしました',
   frameStart: (title: string) => `${title}を表示`,
-  typeLabel: 'Meow に打つ・貼る',
+  typeLabel: 'Navie に打つ・貼る',
   attachedLabel: '送る画像',
   removeImage: '画像を外す',
   sentImage: '送った画像',
@@ -30,13 +30,13 @@ export const ja: Messages = {
   unmute: 'ミュートを解除',
   notchVoiceAway: '声を待っています…',
   notchMicDenied: 'マイクが使えません',
-  notchOpen: 'Meow を開く',
-  notchClose: 'Meow を閉じる',
+  notchOpen: 'Navie を開く',
+  notchClose: 'Navie を閉じる',
   failed: 'うまくいきませんでした。',
   voiceCut: '声が切れました。',
   noEchoCancelling: 'エコー消しが効いていません。ヘッドホンを使ってください。',
   micNotAllowed:
-    'マイクが許可されていません。システム設定 > プライバシーとセキュリティ > マイク で Meow を許可してください。',
+    'マイクが許可されていません。システム設定 > プライバシーとセキュリティ > マイク で Navie を許可してください。',
   voiceNotJoined: '声を起こせませんでした。もう一度試します。',
   voiceDownloadFailed: '声に要るものをダウンロードできませんでした。もう一度試します。',
   voiceUnsupported: 'このコンピュータでは声が動きません。',
@@ -59,7 +59,7 @@ export const ja: Messages = {
   contextFill: (percent, used, size) => `${percent}%（${used} / ${size}）`,
   contextOpen: 'コンテキストの中身を見る',
   contextTitle: 'コンテキスト',
-  contextEmpty: 'まだ何も入っていません。Meow が答えると入ります。',
+  contextEmpty: 'まだ何も入っていません。Navie が答えると入ります。',
   contextLargest: '大きいもの',
   contextPart: (id) =>
     ({
@@ -83,7 +83,7 @@ export const ja: Messages = {
   actionsPast: '答えたもの',
   actionTimedOut: '時間切れ',
   actionCancelled: '取り消し',
-  actionLabel: 'Meow からの質問',
+  actionLabel: 'Navie からの質問',
   actionPermission: '許可を求めています',
   actionQuestion: '質問があります',
   allowOption: '許可',
@@ -104,10 +104,10 @@ export const ja: Messages = {
   openInBrowser: 'ブラウザで開く',
 
   settingsSections: '設定の項目',
-  settingsConnecting: 'Meow につないでいます…',
+  settingsConnecting: 'Navie につないでいます…',
   generalTitle: '全般',
   language: '言語',
-  languageNotKept: '言語を保存できませんでした。Meow が動いているか確かめてください。',
+  languageNotKept: '言語を保存できませんでした。Navie が動いているか確かめてください。',
   hearingTitle: '文字起こし',
   transcription: '文字起こしのモデル',
   voiceLoadFailed: '声の設定を読めませんでした。',
@@ -126,9 +126,9 @@ export const ja: Messages = {
       ? 'macOS 26 以降が必要です。'
       : code === 'not-on-this-mac'
         ? 'この Mac では macOS がこれで文字起こしできません。'
-        : 'この Meow のビルドには入っていません（macOS 26 SDK が必要です）。',
+        : 'この Navie のビルドには入っていません（macOS 26 SDK が必要です）。',
   voiceChangeFailed: (why) => `うまくいきませんでした: ${why}`,
-  settingsUnreadable: '設定を読めませんでした。Meow が動いているか確かめてください。',
+  settingsUnreadable: '設定を読めませんでした。Navie が動いているか確かめてください。',
   loading: '読み込んでいます…',
   none: 'まだありません。',
   mcpServers: 'MCP サーバー',
@@ -189,7 +189,7 @@ export const ja: Messages = {
   memoryImporting: (documents) => `${documents} 件を取り込み中…`,
   memoryDreaming: '取り込み中…',
   memoryLastDream: (at) => `最後の取り込み ${at}`,
-  memoryUnreadable: 'メモリを読めませんでした。Meow が動いているか確かめてください。',
+  memoryUnreadable: 'メモリを読めませんでした。Navie が動いているか確かめてください。',
   memoryContents: 'メモリの中身',
   memoryNoteTab: 'MEMORY.md',
   memoryFactsTab: 'ファクト',
@@ -208,7 +208,7 @@ export const ja: Messages = {
   memoryNoMatch: '当てはまるファクトはありません。',
   memoryDays: '日付',
   memoryNoSessions: 'まだ何も話していません。',
-  memorySpeaker: (speaker: 'user' | 'assistant') => (speaker === 'user' ? 'あなた' : 'Meow'),
+  memorySpeaker: (speaker: 'user' | 'assistant') => (speaker === 'user' ? 'あなた' : 'Navie'),
   memoryDay: (day: string) =>
     new Date(`${day}T12:00:00Z`).toLocaleDateString('ja-JP', {
       timeZone: 'UTC',
@@ -229,15 +229,15 @@ export const ja: Messages = {
   vocabularyAddReadingTo: (word) => `「${word}」に読みを追加`,
   vocabularyUnheard: '認識器に届いていません',
   vocabularyTooMuch: (each: number, chars: number) => `読みはかなで ${each} 個まで、1つ ${chars} 文字までです。`,
-  vocabularyUnreadable: '用語集を読めませんでした。Meow が動いているか確かめてください。',
+  vocabularyUnreadable: '用語集を読めませんでした。Navie が動いているか確かめてください。',
   noticeWarning: '読み込めないものがありました',
   noticeRestarted: '起動し直しました',
   changeFailed: (status) => `うまくいきませんでした（HTTP ${status}）。`,
 
   signInTitle: 'はじめに Claude にサインイン',
   signInBody:
-    'Meow はあなたの Claude のサブスクリプションで考えます。いつもの Claude Code と同じサインインで、一度だけです。',
-  signInNotInstalled: 'Claude Code が見つかりません。Claude Code を入れてから、Meow を開き直してください。',
+    'Navie はあなたの Claude のサブスクリプションで考えます。いつもの Claude Code と同じサインインで、一度だけです。',
+  signInNotInstalled: 'Claude Code が見つかりません。Claude Code を入れてから、Navie を開き直してください。',
   signInWaiting: 'ブラウザで Claude にサインインして、許可してください。終わるとこの画面は自動で進みます。',
   signInOpenPage: 'サインインのページを開く',
   signInOpening: 'サインインのページを開いています…',
@@ -247,16 +247,16 @@ export const ja: Messages = {
   signInCodeSend: '送る',
   signInCodeFailed: 'コードを受け取れませんでした。ブラウザに出たコードをそのまま貼ってください。',
   signInStart: 'Claude にサインイン',
-  signInUnreachable: 'Meow につながりませんでした。少し待ってもう一度押してください。',
+  signInUnreachable: 'Navie につながりませんでした。少し待ってもう一度押してください。',
 
   onboardingStep: (at: number, total: number) => `セットアップ ${at} / ${total}`,
   onboardingLater: 'あとで設定する',
   onboardingBack: '戻る',
-  onboardingStart: 'Meow を使い始める',
+  onboardingStart: 'Navie を使い始める',
   onboardingLanguageTitle: '言語を選ぶ',
   onboardingAgentTitle: 'エージェントを選ぶ',
   onboardingAgentOther: (harness: string) =>
-    `ここでは Meow は ${harness} で動いています。アプリの外で設定されています。`,
+    `ここでは Navie は ${harness} で動いています。アプリの外で設定されています。`,
   onboardingBackToAgents: '← エージェント',
   onboardingModel: '最初に使うモデル',
   agentConnectTitle: '接続',
@@ -288,29 +288,29 @@ export const ja: Messages = {
   comingSoon: '準備中',
   onboardingAccessTitle: 'Mac で許可する',
   onboardingContinue: '続ける',
-  onboardingLanguageLead: 'Meow が聞き取り、書く言葉です。あとで設定から変えられます。',
-  onboardingAgentLead: 'Meow の代わりに考えて動く AI と、最初に使うモデルです。',
-  onboardingAccessLead: 'Meow が Mac で使うものを、作業の途中で聞かないようここでまとめて許可します。',
-  onboardingMcpLead: '予定や資料などのサービスをつなぐと、話しながら Meow がそれを使えます。',
+  onboardingLanguageLead: 'Navie が聞き取り、書く言葉です。あとで設定から変えられます。',
+  onboardingAgentLead: 'Navie の代わりに考えて動く AI と、最初に使うモデルです。',
+  onboardingAccessLead: 'Navie が Mac で使うものを、作業の途中で聞かないようここでまとめて許可します。',
+  onboardingMcpLead: '予定や資料などのサービスをつなぐと、話しながら Navie がそれを使えます。',
   onboardingMusic: '音楽',
   onboardingMusicOn: '音楽を流す',
   onboardingMusicOff: '音楽を止める',
   onboardingLanguageList: '言語',
   accessLoginOn: 'オンにする',
   accessLoginOff: 'オフにする',
-  accessLoginFailed: '変更できませんでした。インストールした Meow.app からだけ設定できます。',
+  accessLoginFailed: '変更できませんでした。インストールした Navie.app からだけ設定できます。',
   loginTitle: 'ログイン時に開く',
   guideSettings: 'アクセシビリティ',
   guideSettingsAbout: '以下のアプリケーションにコンピュータの制御を許可します。',
   guideSearch: '検索',
   guidePrivacy: 'プライバシーとセキュリティ',
-  guideMacHint: 'Meow をオン（なければ ＋ で追加）',
-  guideMicPrompt: '“Meow”がマイクへのアクセスを求めています。',
-  guideFolderPrompt: '“Meow”が“書類”フォルダ内のファイルへのアクセスを求めています。',
+  guideMacHint: 'Navie をオン（なければ ＋ で追加）',
+  guideMicPrompt: '“Navie”がマイクへのアクセスを求めています。',
+  guideFolderPrompt: '“Navie”が“書類”フォルダ内のファイルへのアクセスを求めています。',
   guidePromptAllow: '許可',
   guidePromptDeny: '許可しない',
   guideLoginTitle: 'ログイン項目が追加されました',
-  guideLoginBody: 'ログインすると“Meow”が自動的に開きます。',
+  guideLoginBody: 'ログインすると“Navie”が自動的に開きます。',
   accessAllow: '許可する',
   accessMicLabel: 'マイク',
   accessFoldersLabel: 'フォルダ',
@@ -320,8 +320,8 @@ export const ja: Messages = {
   accessNotYet: 'まだ',
   accessOpen: '開く',
   accessFoldersRefused: (names) =>
-    `拒否: ${names.join('、')}。システム設定 > プライバシーとセキュリティ > ファイルとフォルダ で Meow を許可してください。`,
-  accessFoldersUnknown: 'ここでは聞けませんでした。Meow が初めてそのフォルダを開くときに macOS が聞きます。',
+    `拒否: ${names.join('、')}。システム設定 > プライバシーとセキュリティ > ファイルとフォルダ で Navie を許可してください。`,
+  accessFoldersUnknown: 'ここでは聞けませんでした。Navie が初めてそのフォルダを開くときに macOS が聞きます。',
   folderDesktop: 'デスクトップ',
   folderDocuments: '書類',
   folderDownloads: 'ダウンロード',
@@ -334,7 +334,7 @@ export const ja: Messages = {
   pluginsOnlyClaudeCode: 'プラグインは Claude Code 用です。',
   pluginsUnreadable: 'プラグインを読めませんでした。',
   onboardingMcpTitle: 'MCP でツールをつなぐ',
-  onboardingMcpBody: 'MCP サーバーをつなぐと、Meow が使えるツールが増えます。話しながら、その先のサービスを使えます。',
+  onboardingMcpBody: 'MCP サーバーをつなぐと、Navie が使えるツールが増えます。話しながら、その先のサービスを使えます。',
   onboardingMcpExample1: '予定',
   onboardingMcpExample2: '資料',
   onboardingMcpExample3: 'ツール',
@@ -396,9 +396,9 @@ export const ja: Messages = {
   setupUnreadable: 'セットアップを読めませんでした。',
   assistantName: '名前',
   assistantCalling: '呼び方',
-  assistantUnreadable: 'アシスタントの名前を読めませんでした。Meow が動いているか確かめてください。',
+  assistantUnreadable: 'アシスタントの名前を読めませんでした。Navie が動いているか確かめてください。',
   onboardingNameTitle: 'アシスタントの名前',
-  onboardingNameLead: 'Meow のままでも、好きな名前をつけても大丈夫です。あとで設定から変えられます。',
+  onboardingNameLead: 'Navie のままでも、好きな名前をつけても大丈夫です。あとで設定から変えられます。',
   onboardingCallingTitle: '呼び方',
   onboardingCallingLead: '声で呼ぶときの言い方を、言うとおりに書いてください。',
   debugTitle: 'デバッグ',
@@ -412,18 +412,18 @@ export const ja: Messages = {
       : code === 'not-jarvish'
         ? 'そのフォルダは jarvish のチェックアウトではありません。'
         : 'フォルダを保存できませんでした。',
-  debugUnreadable: 'デバッグモードを読めませんでした。Meow が動いているか確かめてください。',
+  debugUnreadable: 'デバッグモードを読めませんでした。Navie が動いているか確かめてください。',
   debugRestart: '再起動',
   debugRestarting: '再起動中',
   debugRestartProblem: (code: string) =>
     code === 'refused'
       ? '再起動のスクリプトが始めませんでした。何も変えていません。'
       : code === 'failed'
-        ? 'pull・インストール・ビルドのどれかに失敗しました。Meow はそのまま動いています。'
+        ? 'pull・インストール・ビルドのどれかに失敗しました。Navie はそのまま動いています。'
         : code === 'quit-failed'
-          ? 'Meow が終了しませんでした。'
+          ? 'Navie が終了しませんでした。'
           : code === 'rolled-back'
-            ? '新しい版が起動せず、前の Meow に戻しました。'
+            ? '新しい版が起動せず、前の Navie に戻しました。'
             : code === 'running'
               ? '再起動の途中です。'
               : code === 'not-mac'
@@ -432,7 +432,7 @@ export const ja: Messages = {
                   ? '再起動がどう終わったか分かりませんでした。'
                   : '再起動できませんでした。',
   debugWorks: 'ワーク',
-  debugWorksNone: 'Meow が任せたワークはまだありません。',
+  debugWorksNone: 'Navie が任せたワークはまだありません。',
   debugWorksUnreadable: 'ワークを読めませんでした。',
   debugWorkAsked: '頼んだこと',
   debugWorkRecent: '直近の手順',
@@ -443,7 +443,7 @@ export const ja: Messages = {
     total === null ? `${steps} 手順` : `${steps} / ${total} 手順`,
   evalTitle: '文字起こしテスト',
   evalSource: '文の出どころ',
-  evalFromMeow: 'Meow',
+  evalFromNavie: 'Navie',
   evalFromClaude: 'Claude Code',
   evalCollect: '集める',
   evalSet: 'セット',

@@ -1,4 +1,4 @@
-import { type ActionRequest, ALLOW, ALWAYS, DENY } from '@meow/shared/action.ts';
+import { type ActionRequest, ALLOW, ALWAYS, DENY } from '@navie/shared/action.ts';
 import { describe, expect, it } from 'vitest';
 
 import { Control, FORBIDDEN, NOT_ALLOWED, NOT_REACHABLE, type Rule } from '../../control/control.ts';
@@ -35,15 +35,15 @@ function made(options: { rule?: Rule; policy?: Partial<Policy>; servers?: McpSer
   return { control, asked, decide, servers };
 }
 
-describe("Meow's control", () => {
-  it("lets Meow's own MCP servers' tools run, and leaves them nothing to consume", async () => {
+describe("Navie's control", () => {
+  it("lets Navie's own MCP servers' tools run, and leaves them nothing to consume", async () => {
     const it = made();
     expect(await it.decide('mcp__screen__frame_add')).toEqual({ allowed: true });
     expect(it.control.passed('t', 'mcp__screen__frame_add', {})).toBe(false);
     expect(it.asked).toEqual([]);
   });
 
-  it("refuses every MCP server but Meow's own, the owner's and their plugins', and the claude.ai connectors", async () => {
+  it("refuses every MCP server but Navie's own, the owner's and their plugins', and the claude.ai connectors", async () => {
     const it = made();
     expect(await it.decide('mcp__notion__search')).toEqual({ allowed: false, reason: NOT_REACHABLE });
     expect(await it.decide('mcp__plugin_core_blender__render')).toEqual({ allowed: false, reason: NOT_REACHABLE });

@@ -18,7 +18,7 @@ function muting() {
   return { after, end, mutes: () => mutes };
 }
 
-describe('muting because Meow was asked to', () => {
+describe('muting because Navie was asked to', () => {
   it('mutes as soon as the turn that asked ends, once', () => {
     const { after, end, mutes } = muting();
     after.owe('t1');

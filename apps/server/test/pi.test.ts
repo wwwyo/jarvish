@@ -108,7 +108,7 @@ function start(
       })
     : undefined;
   let app: Setup['app'] | null = null;
-  let control: Setup['meowControl'] | null = null;
+  let control: Setup['navieControl'] | null = null;
   const harness = new PiHarness({
     ...(owners ? { owners } : {}),
     control: {
@@ -120,7 +120,7 @@ function start(
     models,
     model: base,
     ...(options.second ? { choices: [{ id: piModelId(other), label: other.name, model: other }] } : {}),
-    instructions: 'あなたは Meow。',
+    instructions: 'あなたは Navie。',
     always: options.always,
     transcripts,
     actionTimeoutMs: 5_000,
@@ -140,7 +140,7 @@ function start(
   });
   for (const entry of extensions?.mcpServers ?? []) s.store.setMcpServer(entry);
   app = s.app;
-  control = s.meowControl;
+  control = s.navieControl;
   current = s;
   return { s, faux, transcripts };
 }
@@ -231,7 +231,7 @@ describe('Pi as a harness', () => {
     await waitFor(() => turnEnds(s).length === 1);
     expect(
       prompt.startsWith(
-        'あなたは Meow。\n\n' +
+        'あなたは Navie。\n\n' +
           languageInstruction('ja') +
           '\n\n人となり: 率直に話す\n\n<always source="USER.md（memory）">猫はモチ</always>',
       ),
@@ -582,7 +582,7 @@ describe('Pi with what the owner added', () => {
     expect(noted).toEqual(['牛乳']);
   });
 
-  it('lists the meow-screen skill Meow ships, once placed with the owner’s skills, and reads it with read_skill', async () => {
+  it('lists the navie-screen skill Navie ships, once placed with the owner’s skills, and reads it with read_skill', async () => {
     const kept: Extensions = { mcpServers: [], plugins: [], skills: [] };
     const settings = new Map<string, string>();
     placeShippedSkills({
@@ -592,14 +592,14 @@ describe('Pi with what the owner added', () => {
       setting: (key) => settings.get(key) ?? null,
       setSetting: (key, value) => settings.set(key, value),
     });
-    if (!kept.skills.some((skill) => skill.name === 'meow-screen')) throw new Error('no meow-screen skill');
+    if (!kept.skills.some((skill) => skill.name === 'navie-screen')) throw new Error('no navie-screen skill');
     const { s, faux } = start({ extensions: kept });
     let prompt = '';
     let body = '';
     faux.setResponses([
       (context) => {
         prompt = JSON.stringify(context.messages.filter((message) => message.role === 'system'));
-        return fauxAssistantMessage(fauxToolCall('read_skill', { name: 'meow-screen' }), { stopReason: 'toolUse' });
+        return fauxAssistantMessage(fauxToolCall('read_skill', { name: 'navie-screen' }), { stopReason: 'toolUse' });
       },
       (context) => {
         const result = context.messages.findLast((message) => message.role === 'toolResult');
@@ -609,7 +609,7 @@ describe('Pi with what the owner added', () => {
     ]);
     await send(s, '図で見せて', 'k1');
     await waitFor(() => turnEnds(s).length === 1);
-    expect(prompt).toContain('- meow-screen: ');
+    expect(prompt).toContain('- navie-screen: ');
     expect(body).toContain('frame_add');
   });
 
@@ -678,8 +678,8 @@ describe('Pi’s pieces', () => {
   });
 
   it('starts afresh when kept messages cannot be read', () => {
-    const folder = mkdtempSync(join(tmpdir(), 'meow-store-'));
-    const path = join(folder, 'meow.db');
+    const folder = mkdtempSync(join(tmpdir(), 'navie-store-'));
+    const path = join(folder, 'navie.db');
     const store = new Store(path);
     try {
       store.saveTranscript('x', [{ role: 'user', content: 'a' }]);

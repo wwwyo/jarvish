@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { EVAL_FILES } from '@meow/shared/desktop.ts';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { EVAL_FILES } from '@navie/shared/desktop.ts';
 import {
   byCharacters,
   EVAL_SOURCES,
@@ -12,8 +13,7 @@ import {
   type ScoredResult,
   scoreRun,
   units,
-} from '@meow/shared/transcription-eval.ts';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+} from '@navie/shared/transcription-eval.ts';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
@@ -263,7 +263,7 @@ export function scoresText(set: EvalSet, run: { at: string; results: ScoredResul
       `- ${r.name} (${r.model}), ${r.vocabulary ? 'with' : 'without'} the vocabulary: ${unit} ${percent(r.rate)} over ${r.items.length} sentences${r.failed ? `, ${r.failed} not transcribed` : ''}${r.ms === null ? '' : `, ${Math.round(r.ms)} ms each`}`,
   );
   return [
-    `Set ${set.id} (${set.language}, from ${set.source === 'jarvis' ? "the user's words to Meow" : "the user's Claude Code prompts"}): ${set.sentences.length} sentences, ${recorded} read aloud. Run ${run.at}, best first:`,
+    `Set ${set.id} (${set.language}, from ${set.source === 'jarvis' ? "the user's words to Navie" : "the user's Claude Code prompts"}): ${set.sentences.length} sentences, ${recorded} read aloud. Run ${run.at}, best first:`,
     ...lines,
   ].join('\n');
 }

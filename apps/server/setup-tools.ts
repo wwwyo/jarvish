@@ -1,6 +1,6 @@
-import { type ActionField, type ActionRequest, ALLOW, type FormValues } from '@meow/shared/action.ts';
-import { APP_SETTING_KEYS, type AppSettingChange, type AppSettingKey } from '@meow/shared/app-settings.ts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { type ActionField, type ActionRequest, ALLOW, type FormValues } from '@navie/shared/action.ts';
+import { APP_SETTING_KEYS, type AppSettingChange, type AppSettingKey } from '@navie/shared/app-settings.ts';
 import { z } from 'zod';
 
 import { permissionOptions } from './answers.ts';
@@ -43,8 +43,8 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
   server.registerTool(
     'settings_read',
     {
-      title: "Read Meow's own settings",
-      description: "Reads each of Meow's settings with its value and choices.",
+      title: "Read Navie's own settings",
+      description: "Reads each of Navie's settings with its value and choices.",
       inputSchema: {},
     },
     async () => {
@@ -69,8 +69,8 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
     server.registerTool(
       'setting_set',
       {
-        title: "Change one of Meow's settings",
-        description: "Changes one of Meow's settings; settings_read shows each with its choices.",
+        title: "Change one of Navie's settings",
+        description: "Changes one of Navie's settings; settings_read shows each with its choices.",
         inputSchema: { setting: z.discriminatedUnion('key', [first, ...rest]) },
       },
       async ({ setting }) => {

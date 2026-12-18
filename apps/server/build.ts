@@ -1,6 +1,6 @@
-declare const MEOW_BUILD: string | undefined;
+declare const NAVIE_BUILD: string | undefined;
 
-export const BUILD: string | null = typeof MEOW_BUILD === 'string' && MEOW_BUILD !== '' ? MEOW_BUILD : null;
+export const BUILD: string | null = typeof NAVIE_BUILD === 'string' && NAVIE_BUILD !== '' ? NAVIE_BUILD : null;
 
 export function isBuildOf(build: string, commit: string): boolean {
   const hash = build.replace(/-dirty$/, '');

@@ -1,21 +1,21 @@
-import type { Effort } from '@meow/shared/effort.ts';
-import type { WorkKind, WorkState } from '@meow/shared/work.ts';
+import type { Effort } from '@navie/shared/effort.ts';
+import type { WorkKind, WorkState } from '@navie/shared/work.ts';
 
 import type { FactKind, MemoryRefused } from '../wrapper.ts';
 
 export const en = {
-  panelTitle: 'Meow',
-  settingsTitle: 'Meow settings',
+  panelTitle: 'Navie',
+  settingsTitle: 'Navie settings',
 
   exchangeLabel: 'Latest exchange',
   replyLabel: 'Reply',
-  exchangeEmpty: 'Just talk. Meow is listening.',
+  exchangeEmpty: 'Just talk. Navie is listening.',
   unsentNote: 'Could not confirm it was sent.',
   sendAgain: 'Send again',
   copy: 'Copy',
   copied: 'Copied',
   frameStart: (title: string) => `Show ${title}`,
-  typeLabel: 'Type or paste for Meow',
+  typeLabel: 'Type or paste for Navie',
   attachedLabel: 'Images to send',
   removeImage: 'Remove image',
   sentImage: 'Image you sent',
@@ -30,12 +30,12 @@ export const en = {
   unmute: 'Unmute the microphone',
   notchVoiceAway: 'Waiting for the voice…',
   notchMicDenied: 'Microphone not allowed',
-  notchOpen: 'Open Meow',
-  notchClose: 'Close Meow',
+  notchOpen: 'Open Navie',
+  notchClose: 'Close Navie',
   failed: 'That did not work.',
   voiceCut: 'The voice was cut off.',
   noEchoCancelling: 'Echo cancelling is not working. Use headphones.',
-  micNotAllowed: 'The microphone is not allowed. Allow Meow in System Settings > Privacy & Security > Microphone.',
+  micNotAllowed: 'The microphone is not allowed. Allow Navie in System Settings > Privacy & Security > Microphone.',
   voiceNotJoined: 'Could not start the voice. Trying again.',
   voiceDownloadFailed: 'Could not download what the voice needs. Trying again.',
   voiceUnsupported: 'The voice does not run on this computer.',
@@ -58,7 +58,7 @@ export const en = {
   contextFill: (percent: number, used: string, size: string) => `${percent}% (${used} / ${size})`,
   contextOpen: 'Show what fills the context',
   contextTitle: 'Context',
-  contextEmpty: 'Nothing is in it yet. It fills once Meow answers.',
+  contextEmpty: 'Nothing is in it yet. It fills once Navie answers.',
   contextLargest: 'Largest',
   contextPart: (id: string): string | null =>
     ({
@@ -83,12 +83,12 @@ export const en = {
   actionsPast: 'Answered',
   actionTimedOut: 'Timed out',
   actionCancelled: 'Cancelled',
-  actionLabel: 'Question from Meow',
+  actionLabel: 'Question from Navie',
   actionPermission: 'Asking for permission',
   actionQuestion: 'A question for you',
   allowOption: 'Allow',
   alwaysOption: 'Always allow',
-  answerNotSent: 'Couldn’t confirm Meow got that. Press it again.',
+  answerNotSent: 'Couldn’t confirm Navie got that. Press it again.',
   denyOption: 'Don’t allow',
   retried: (heard: string, message: string) => `“${heard}”: ${message}`,
 
@@ -104,10 +104,10 @@ export const en = {
   openInBrowser: 'Open in browser',
 
   settingsSections: 'Settings sections',
-  settingsConnecting: 'Connecting to Meow…',
+  settingsConnecting: 'Connecting to Navie…',
   generalTitle: 'General',
   language: 'Language',
-  languageNotKept: 'Could not keep the language. Check that Meow is running.',
+  languageNotKept: 'Could not keep the language. Check that Navie is running.',
   hearingTitle: 'Transcription',
   transcription: 'Speech recognition model',
   voiceLoadFailed: 'Could not read the voice settings.',
@@ -126,9 +126,9 @@ export const en = {
       ? 'Needs macOS 26 or later.'
       : code === 'not-on-this-mac'
         ? 'macOS cannot transcribe with it on this Mac.'
-        : 'Not in this build of Meow (it needs the macOS 26 SDK).',
+        : 'Not in this build of Navie (it needs the macOS 26 SDK).',
   voiceChangeFailed: (why: string) => `That did not work: ${why}`,
-  settingsUnreadable: 'Could not read the settings. Check that Meow is running.',
+  settingsUnreadable: 'Could not read the settings. Check that Navie is running.',
   loading: 'Loading…',
   none: 'None yet.',
   mcpServers: 'MCP servers',
@@ -182,19 +182,19 @@ export const en = {
     ({
       'not-absolute': 'Give a full path, such as ~/memory.',
       dreaming: 'Dreaming is running. Change it once it ends.',
-      unusable: 'Meow cannot keep the memory in that folder.',
+      unusable: 'Navie cannot keep the memory in that folder.',
     })[reason],
   memoryDreamAt: 'Daily dreaming',
   memoryHour: (hour: number | null) => (hour === null ? 'Never' : `At ${hour}:00`),
   memoryImporting: (documents: number) => `Bringing in ${documents} ${documents === 1 ? 'document' : 'documents'}…`,
   memoryDreaming: 'Dreaming…',
   memoryLastDream: (at: string) => `Last dreamed ${at}`,
-  memoryUnreadable: 'Could not read the memory. Check that Meow is running.',
+  memoryUnreadable: 'Could not read the memory. Check that Navie is running.',
   memoryContents: 'What the memory holds',
   memoryNoteTab: 'MEMORY.md',
   memoryFactsTab: 'Facts',
   memorySessionsTab: 'Sessions',
-  memoryNoteLabel: 'The note Meow always reads',
+  memoryNoteLabel: 'The note Navie always reads',
   memoryNoteLength: (length: number, max: number) =>
     `${length.toLocaleString('en-US')} / ${max.toLocaleString('en-US')} characters`,
   memoryNoteEmpty: 'MEMORY.md is empty.',
@@ -208,7 +208,7 @@ export const en = {
   memoryNoMatch: 'No fact matches.',
   memoryDays: 'Days',
   memoryNoSessions: 'Nothing said yet.',
-  memorySpeaker: (speaker: 'user' | 'assistant'): string => (speaker === 'user' ? 'You' : 'Meow'),
+  memorySpeaker: (speaker: 'user' | 'assistant'): string => (speaker === 'user' ? 'You' : 'Navie'),
   memoryDay: (day: string) =>
     new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', {
       timeZone: 'UTC',
@@ -229,14 +229,14 @@ export const en = {
   vocabularyAddReadingTo: (word: string) => `Add a reading to “${word}”`,
   vocabularyUnheard: 'Not sent to the recognizer',
   vocabularyTooMuch: (each: number, chars: number) => `Up to ${each} readings in kana, each up to ${chars} characters.`,
-  vocabularyUnreadable: 'Could not read the vocabulary. Check that Meow is running.',
+  vocabularyUnreadable: 'Could not read the vocabulary. Check that Navie is running.',
   noticeWarning: 'Some things could not be read',
   noticeRestarted: 'Restarted',
   changeFailed: (status: number) => `That did not work (HTTP ${status}).`,
 
   signInTitle: 'First, sign in to Claude',
-  signInBody: 'Meow thinks with your Claude subscription. It is the same sign-in as your Claude Code, and only once.',
-  signInNotInstalled: 'Claude Code was not found. Install Claude Code, then open Meow again.',
+  signInBody: 'Navie thinks with your Claude subscription. It is the same sign-in as your Claude Code, and only once.',
+  signInNotInstalled: 'Claude Code was not found. Install Claude Code, then open Navie again.',
   signInWaiting: 'Sign in to Claude in your browser and allow it. This screen moves on by itself when you are done.',
   signInOpenPage: 'Open the sign-in page',
   signInOpening: 'Opening the sign-in page…',
@@ -246,15 +246,15 @@ export const en = {
   signInCodeSend: 'Send',
   signInCodeFailed: 'The code was not taken. Paste it exactly as your browser shows it.',
   signInStart: 'Sign in to Claude',
-  signInUnreachable: 'Could not reach Meow. Wait a moment and press it again.',
+  signInUnreachable: 'Could not reach Navie. Wait a moment and press it again.',
 
   onboardingStep: (at: number, total: number) => `Setup ${at} of ${total}`,
   onboardingLater: 'Set up later',
   onboardingBack: 'Back',
-  onboardingStart: 'Start using Meow',
+  onboardingStart: 'Start using Navie',
   onboardingLanguageTitle: 'Choose a language',
   onboardingAgentTitle: 'Choose the agent',
-  onboardingAgentOther: (harness: string) => `Meow runs on ${harness} here, which is set up outside the app.`,
+  onboardingAgentOther: (harness: string) => `Navie runs on ${harness} here, which is set up outside the app.`,
   onboardingBackToAgents: '← Agents',
   onboardingModel: 'Model to start with',
   agentConnectTitle: 'Connect',
@@ -275,9 +275,9 @@ export const en = {
   agentApiKeyLabel: 'Anthropic API key',
   agentApiKeyReplace: 'Paste a new key to replace it',
   agentApiKeySave: 'Save',
-  agentApiKeySaved: 'Saved in the Keychain. Meow uses it from your next message.',
+  agentApiKeySaved: 'Saved in the Keychain. Navie uses it from your next message.',
   agentApiKeyNotKept: 'The key was not saved. Paste the whole key, starting with sk-ant-.',
-  agentApiKeyNotPicked: 'The key was saved, but Meow could not switch to it. Pick the API key again.',
+  agentApiKeyNotPicked: 'The key was saved, but Navie could not switch to it. Pick the API key again.',
   agentApiKeyKept: 'API key saved',
   agentApiKeyMissing: 'No API key saved',
   agentApiKeyRemove: 'Remove the key',
@@ -286,29 +286,29 @@ export const en = {
   comingSoon: 'Coming soon',
   onboardingAccessTitle: 'Allow on your Mac',
   onboardingContinue: 'Continue',
-  onboardingLanguageLead: 'The language Meow hears and writes in. You can change it later in settings.',
-  onboardingAgentLead: 'The AI that thinks and works for Meow, and the model it starts with.',
-  onboardingAccessLead: 'What Meow uses on your Mac, all asked here so nothing asks in the middle of a task.',
-  onboardingMcpLead: 'Connect services like your calendar or docs, and Meow can use them while you talk.',
+  onboardingLanguageLead: 'The language Navie hears and writes in. You can change it later in settings.',
+  onboardingAgentLead: 'The AI that thinks and works for Navie, and the model it starts with.',
+  onboardingAccessLead: 'What Navie uses on your Mac, all asked here so nothing asks in the middle of a task.',
+  onboardingMcpLead: 'Connect services like your calendar or docs, and Navie can use them while you talk.',
   onboardingMusic: 'Music',
   onboardingMusicOn: 'Play the music',
   onboardingMusicOff: 'Mute the music',
   onboardingLanguageList: 'Languages',
   accessLoginOn: 'Turn on',
   accessLoginOff: 'Turn off',
-  accessLoginFailed: 'Could not change it. It works only from the installed Meow.app.',
+  accessLoginFailed: 'Could not change it. It works only from the installed Navie.app.',
   loginTitle: 'Open at login',
   guideSettings: 'Accessibility',
   guideSettingsAbout: 'Allow the apps below to control your computer.',
   guideSearch: 'Search',
   guidePrivacy: 'Privacy & Security',
-  guideMacHint: 'Turn Meow on (not listed? press +)',
-  guideMicPrompt: '“Meow” would like to access the microphone.',
-  guideFolderPrompt: '“Meow” would like to access files in your Documents folder.',
+  guideMacHint: 'Turn Navie on (not listed? press +)',
+  guideMicPrompt: '“Navie” would like to access the microphone.',
+  guideFolderPrompt: '“Navie” would like to access files in your Documents folder.',
   guidePromptAllow: 'Allow',
   guidePromptDeny: "Don't Allow",
   guideLoginTitle: 'Login Item Added',
-  guideLoginBody: '“Meow” will open when you log in.',
+  guideLoginBody: '“Navie” will open when you log in.',
   accessAllow: 'Allow',
   accessMicLabel: 'Microphone',
   accessFoldersLabel: 'Folders',
@@ -318,8 +318,8 @@ export const en = {
   accessNotYet: 'Not yet',
   accessOpen: 'Open',
   accessFoldersRefused: (names: string[]) =>
-    `Refused: ${names.join(', ')}. Allow Meow in System Settings > Privacy & Security > Files and Folders.`,
-  accessFoldersUnknown: 'Could not ask here. macOS asks the first time Meow opens these folders.',
+    `Refused: ${names.join(', ')}. Allow Navie in System Settings > Privacy & Security > Files and Folders.`,
+  accessFoldersUnknown: 'Could not ask here. macOS asks the first time Navie opens these folders.',
   folderDesktop: 'Desktop',
   folderDocuments: 'Documents',
   folderDownloads: 'Downloads',
@@ -332,7 +332,7 @@ export const en = {
   pluginsUnreadable: 'Could not read the plugins.',
   onboardingMcpTitle: 'Connect tools with MCP',
   onboardingMcpBody:
-    'MCP servers give Meow new tools. Connect one, and Meow can use the service behind it while you talk.',
+    'MCP servers give Navie new tools. Connect one, and Navie can use the service behind it while you talk.',
   onboardingMcpExample1: 'Calendar',
   onboardingMcpExample2: 'Docs',
   onboardingMcpExample3: 'Tools',
@@ -372,7 +372,7 @@ export const en = {
   skillUnreadable: 'Could not read this skill.',
   secretsTitle: 'Secrets',
   secretsLead:
-    'Values kept in the macOS Keychain. Write one as ${NOTION_TOKEN} in an MCP server’s headers or command, or in a frame’s fetch, and Meow fills in the value there.',
+    'Values kept in the macOS Keychain. Write one as ${NOTION_TOKEN} in an MCP server’s headers or command, or in a frame’s fetch, and Navie fills in the value there.',
   secretsNone: 'No secrets yet.',
   addSecret: 'Add a secret',
   secretOpen: (name: string) => `Open ${name}`,
@@ -394,9 +394,9 @@ export const en = {
   setupUnreadable: 'Could not read the setup.',
   assistantName: 'Name',
   assistantCalling: 'How you call it',
-  assistantUnreadable: 'Could not read the assistant’s name. Check that Meow is running.',
+  assistantUnreadable: 'Could not read the assistant’s name. Check that Navie is running.',
   onboardingNameTitle: 'Name your assistant',
-  onboardingNameLead: 'Keep Meow, or give it a name of your own. You can change it later in settings.',
+  onboardingNameLead: 'Keep Navie, or give it a name of your own. You can change it later in settings.',
   onboardingCallingTitle: 'How do you call it?',
   onboardingCallingLead: 'Write it the way you say it, so the voice hears it right.',
   debugTitle: 'Debug',
@@ -410,18 +410,18 @@ export const en = {
       : code === 'not-jarvish'
         ? 'That folder is not a jarvish checkout.'
         : 'Could not keep the folder.',
-  debugUnreadable: 'Could not read debug mode. Check that Meow is running.',
+  debugUnreadable: 'Could not read debug mode. Check that Navie is running.',
   debugRestart: 'Restart',
   debugRestarting: 'Restarting',
   debugRestartProblem: (code: string): string =>
     code === 'refused'
       ? 'The restart script refused to start. Nothing was changed.'
       : code === 'failed'
-        ? 'Pulling, installing or building failed. Meow kept running.'
+        ? 'Pulling, installing or building failed. Navie kept running.'
         : code === 'quit-failed'
-          ? 'Meow did not quit.'
+          ? 'Navie did not quit.'
           : code === 'rolled-back'
-            ? 'The new build did not start. The previous Meow is back.'
+            ? 'The new build did not start. The previous Navie is back.'
             : code === 'running'
               ? 'A restart is under way.'
               : code === 'not-mac'
@@ -430,7 +430,7 @@ export const en = {
                   ? 'The restart ended without saying how.'
                   : 'Could not restart.',
   debugWorks: 'Work',
-  debugWorksNone: 'Meow has not handed any work on yet.',
+  debugWorksNone: 'Navie has not handed any work on yet.',
   debugWorksUnreadable: 'Could not read the work.',
   debugWorkAsked: 'Asked',
   debugWorkRecent: 'Last steps',
@@ -442,7 +442,7 @@ export const en = {
     total === null ? `${steps} ${steps === 1 ? 'step' : 'steps'}` : `${steps} of ${total} steps`,
   evalTitle: 'Transcription test',
   evalSource: 'Sentences from',
-  evalFromMeow: 'Meow',
+  evalFromNavie: 'Navie',
   evalFromClaude: 'Claude Code',
   evalCollect: 'Collect',
   evalSet: 'Set',

@@ -1,4 +1,4 @@
-import type { SelectionAnswer, SelectionCall } from '@meow/shared/selection.ts';
+import type { SelectionAnswer, SelectionCall } from '@navie/shared/selection.ts';
 import { invoke } from '@tauri-apps/api/core';
 
 export type ReadSelected = (call: SelectionCall) => Promise<string | null>;

@@ -7,7 +7,7 @@ import {
   type AppSettingKey,
   type AppSettingsNow,
   type AppSettingValues,
-} from '@meow/shared/app-settings.ts';
+} from '@navie/shared/app-settings.ts';
 import { z } from 'zod';
 
 import type { Words } from './words/index.ts';

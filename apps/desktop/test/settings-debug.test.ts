@@ -6,7 +6,7 @@ import { restartEnd, restartProblem } from '../app/SettingsDebug.tsx';
 describe("the Debug section's restart", () => {
   const asked = '2026-12-05T10:00:00.000Z';
 
-  it('shows how its own restart ended, nothing when the new Meow came up, and an end it never heard of', () => {
+  it('shows how its own restart ended, nothing when the new Navie came up, and an end it never heard of', () => {
     expect(restartEnd({ status: 'restarted', at: '2026-12-05T10:03:00.000Z' }, asked)).toBeNull();
     expect(restartEnd({ status: 'up-to-date', at: '2026-12-05T10:00:01.000Z' }, asked)).toBeNull();
     expect(restartEnd({ status: 'rolled-back', at: '2026-12-05T10:04:00.000Z' }, asked)).toBe('rolled-back');
@@ -18,8 +18,8 @@ describe("the Debug section's restart", () => {
     const en = messagesFor('en');
     const ja = messagesFor('ja');
     expect(restartProblem(en, 'not-jarvish')).toBe(en.debugRepoProblem('not-jarvish'));
-    expect(restartProblem(en, 'failed')).toBe('Pulling, installing or building failed. Meow kept running.');
-    expect(restartProblem(ja, 'rolled-back')).toBe('新しい版が起動せず、前の Meow に戻しました。');
+    expect(restartProblem(en, 'failed')).toBe('Pulling, installing or building failed. Navie kept running.');
+    expect(restartProblem(ja, 'rolled-back')).toBe('新しい版が起動せず、前の Navie に戻しました。');
     expect(restartProblem(ja, 'down')).toBe('再起動できませんでした。');
     const nova = named(en, 'Nova');
     expect(restartProblem(nova, 'failed')).toBe('Pulling, installing or building failed. Nova kept running.');

@@ -1,5 +1,5 @@
-import type { PastAction } from '@meow/server/events.ts';
-import type { EdgeCard } from '@meow/shared/edge-card.ts';
+import type { PastAction } from '@navie/server/events.ts';
+import type { EdgeCard } from '@navie/shared/edge-card.ts';
 import { Pin } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 

@@ -1,5 +1,5 @@
-import { FRAME_ADD_TOOL, frameAddInputSchema } from '@meow/shared/ui/frame.ts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { FRAME_ADD_TOOL, frameAddInputSchema } from '@navie/shared/ui/frame.ts';
 
 import type { Conversations } from './conversations.ts';
 import { scriptSyntaxError, TITLE_IN_FRAME, titleInFrame } from './frame-check.ts';
@@ -50,4 +50,4 @@ export function sayFirst(): ToolResult {
   return failure(SAY_FIRST);
 }
 
-const FRAME_ADD_DESCRIPTION = 'Shows an HTML frame under your reply. How to write one: the meow-screen skill.';
+const FRAME_ADD_DESCRIPTION = 'Shows an HTML frame under your reply. How to write one: the navie-screen skill.';

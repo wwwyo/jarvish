@@ -292,9 +292,9 @@ done
         let program = fake_worker("prompted", PROMPTED);
         let mut asr = SpeechCpp::new(&program, Path::new("model.gguf"), "ja").unwrap();
         let text = asr
-            .transcribe(&vec![0.1; 80_000], "Meow=ミャウ\n風土記")
+            .transcribe(&vec![0.1; 80_000], "Navie=ミャウ\n風土記")
             .unwrap();
-        assert_eq!(text, "2 ja Meow、風土記。");
+        assert_eq!(text, "2 ja Navie、風土記。");
         asr.set_language("en").unwrap();
         assert_eq!(asr.transcribe(&[0.0; 10], "").unwrap(), "1 en");
         assert!(asr.set_language("fr").is_err());
@@ -305,15 +305,15 @@ done
     fn haas_is_given_the_vocabulary_as_keywords() {
         let program = fake_worker("haas", HAAS);
         let mut asr = SpeechCpp::new(&program, Path::new("model.gguf"), "ja").unwrap();
-        let vocabulary = "風土記=ふどき,不動機\nbad=\nMeow";
+        let vocabulary = "風土記=ふどき,不動機\nbad=\nNavie";
         assert_eq!(
             asr.transcribe(&[0.0; 10], vocabulary).unwrap(),
-            "1 ja 風土記=ふどき,不動機\nMeow"
+            "1 ja 風土記=ふどき,不動機\nNavie"
         );
         let live = asr.live().unwrap();
         assert_eq!(
             live.hear(&vec![0.1; LIVE_STEP]).unwrap(),
-            "1 ja 風土記=ふどき,不動機\nMeow"
+            "1 ja 風土記=ふどき,不動機\nNavie"
         );
     }
 
@@ -321,7 +321,7 @@ done
     fn a_model_without_a_vocabulary_is_not_sent_one() {
         let program = fake_worker("parakeet", PARAKEET);
         let mut asr = SpeechCpp::new(&program, Path::new("model.gguf"), "en").unwrap();
-        assert_eq!(asr.transcribe(&[0.0; 10], "Meow").unwrap(), "1 en");
+        assert_eq!(asr.transcribe(&[0.0; 10], "Navie").unwrap(), "1 en");
         assert!(SpeechCpp::new(&program, Path::new("model.gguf"), "ja").is_err());
     }
 

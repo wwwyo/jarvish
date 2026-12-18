@@ -1,4 +1,4 @@
-import { editDistance, type EvalRun, type EvalSet, scoreRun, units } from '@meow/shared/transcription-eval.ts';
+import { editDistance, type EvalRun, type EvalSet, scoreRun, units } from '@navie/shared/transcription-eval.ts';
 import { describe, expect, it } from 'vitest';
 
 import { byModel, nextToRead, percent } from '../app/EvalWindow.tsx';
@@ -6,8 +6,8 @@ import { byModel, nextToRead, percent } from '../app/EvalWindow.tsx';
 describe('scoring a transcription', () => {
   it('compares Japanese by characters and other languages by words, written the same way', () => {
     expect(units('ＡＩに、「予定」を聞く。', 'ja')).toEqual(['a', 'i', 'ニ', '予', '定', 'ヲ', '聞', 'ク']);
-    expect(units('Don’t   stop, Meow!', 'en')).toEqual(['do', 'not', 'stop', 'meow']);
-    expect(units("Meow's notes", 'en')).toEqual(["meow's", 'notes']);
+    expect(units('Don’t   stop, Navie!', 'en')).toEqual(['do', 'not', 'stop', 'navie']);
+    expect(units("Navie's notes", 'en')).toEqual(["navie's", 'notes']);
     expect(units("'quoted' words", 'en')).toEqual(['quoted', 'words']);
   });
 

@@ -1,4 +1,4 @@
-import { textPieces } from '@meow/shared/links.ts';
+import { textPieces } from '@navie/shared/links.ts';
 import { Button } from '@ui-sdk/react/button';
 import { Play, X } from 'lucide-react';
 import { type MouseEvent, type UIEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';

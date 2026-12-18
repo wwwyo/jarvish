@@ -3223,16 +3223,16 @@ html:has(.setup-screen) {
   box-shadow: 0 1px 2px color-mix(in srgb, var(--black) 30%, transparent);
 }
 
-.guide-meow {
+.guide-navie {
   font-weight: 600;
   animation: guide-row-in 6s ease-in-out infinite;
 }
 
-.guide-meow .guide-switch {
+.guide-navie .guide-switch {
   animation: guide-switch-on 6s ease-in-out infinite;
 }
 
-.guide-meow .guide-switch::after {
+.guide-navie .guide-switch::after {
   animation: guide-knob-on 6s ease-in-out infinite;
 }
 

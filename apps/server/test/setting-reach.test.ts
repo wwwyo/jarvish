@@ -1,10 +1,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { APP_SETTING_KEYS, type AppSettingsNow } from '@meow/shared/app-settings.ts';
-import type { Effort } from '@meow/shared/effort.ts';
-import { STORAGE_KEYS } from '@meow/shared/storage-keys.ts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { APP_SETTING_KEYS, type AppSettingsNow } from '@navie/shared/app-settings.ts';
+import type { Effort } from '@navie/shared/effort.ts';
+import { STORAGE_KEYS } from '@navie/shared/storage-keys.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { Always } from '../always.ts';
@@ -194,7 +194,7 @@ async function settingsText(client: RoleClients): Promise<string> {
   return textOf(await client.callTool({ name: 'settings_read', arguments: {} }));
 }
 
-describe('what Meow can reach of what the owner can change', () => {
+describe('what Navie can reach of what the owner can change', () => {
   it('names every write route, with no row left for a route that is gone', async () => {
     const { s, client } = await everything();
     const routes = writeRoutes(s);
@@ -214,7 +214,7 @@ describe('what Meow can reach of what the owner can change', () => {
     expect(Object.keys(STORED).sort()).toEqual([...STORAGE_KEYS].sort());
   });
 
-  it('has a tool for every route, command and stored key Meow reaches, and a setting for every setting row', async () => {
+  it('has a tool for every route, command and stored key Navie reaches, and a setting for every setting row', async () => {
     const { client } = await everything();
     const tools = (await client.listTools()).tools.map((tool) => tool.name);
     const named = REACHES.flatMap((reach) => ('tools' in reach ? reach.tools : []));
@@ -247,7 +247,7 @@ describe('what Meow can reach of what the owner can change', () => {
     await client.close();
   });
 
-  it('asks on the card, either way, before a setting that opens or widens what Meow may do', async () => {
+  it('asks on the card, either way, before a setting that opens or widens what Navie may do', async () => {
     const { s, client } = await everything();
     const asking: Record<string, unknown> = {
       permission_mode: 'default',

@@ -1,17 +1,17 @@
 import { randomBytes } from 'node:crypto';
 
-import type { TurnFrom } from '@meow/shared/turn-from.ts';
-import { foldWork, type Work, type WorkEnd, type WorkEvent, type WorkKind } from '@meow/shared/work.ts';
+import type { TurnFrom } from '@navie/shared/turn-from.ts';
+import { foldWork, type Work, type WorkEnd, type WorkEvent, type WorkKind } from '@navie/shared/work.ts';
 
-import type { MeowEvent, StoredEvent } from './events.ts';
+import type { NavieEvent, StoredEvent } from './events.ts';
 
-export type { Work } from '@meow/shared/work.ts';
+export type { Work } from '@navie/shared/work.ts';
 
 const REPORT_KEPT = 4_000;
 const REPORT_AGAIN_MS = 60_000;
 
 export interface WorkHost {
-  note(conversationId: string, event: MeowEvent): void;
+  note(conversationId: string, event: NavieEvent): void;
   report(conversationId: string, from: TurnFrom, text: string, wanted: () => boolean): Promise<boolean>;
 }
 
@@ -38,7 +38,7 @@ export interface TrackedWork {
 
 export function cutShort(work: Work): string {
   const reached = work.total === null ? `${work.steps}` : `${work.steps} of ${work.total}`;
-  return `Meow restarted while this ran, after ${reached} steps. Starting it again picks up what is left.`;
+  return `Navie restarted while this ran, after ${reached} steps. Starting it again picks up what is left.`;
 }
 
 const QUIET: ReadonlySet<WorkKind> = new Set(['dreaming']);
@@ -127,7 +127,7 @@ export class Works {
         this.#note(conversationId, { type: 'work-told', workId, ends: work.ends });
       }
     } catch (error) {
-      console.error(`[meow] could not report work ${workId}:`, error);
+      console.error(`[navie] could not report work ${workId}:`, error);
       if (wanted()) setTimeout(() => void this.#report(conversationId, workId), REPORT_AGAIN_MS).unref();
     }
   }
@@ -137,7 +137,7 @@ export class Works {
     this.#options.host.note(conversationId, event);
   }
 
-  #fold(conversationId: string, event: MeowEvent & { at?: string }): void {
+  #fold(conversationId: string, event: NavieEvent & { at?: string }): void {
     if (event.type === 'work-start') this.#owners.set(event.workId, conversationId);
     foldWork(this.#works, { ...event, at: event.at ?? new Date().toISOString() });
   }
@@ -146,5 +146,5 @@ export class Works {
 export function reportText(work: Work): string {
   const how = { done: 'is done', failed: 'failed', stopped: 'was stopped', running: 'is running' }[work.state];
   const report = work.report || '(It left no report.)';
-  return `[Meow] The work ${JSON.stringify(work.title)} (${work.id}) ${how}. Its report:\n\n${report}\n\nTell the user in a sentence or two what came of it.`;
+  return `[Navie] The work ${JSON.stringify(work.title)} (${work.id}) ${how}. Its report:\n\n${report}\n\nTell the user in a sentence or two what came of it.`;
 }

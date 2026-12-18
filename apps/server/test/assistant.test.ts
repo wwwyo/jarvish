@@ -16,11 +16,11 @@ function keeper(language: 'ja' | 'en' = 'ja'): AssistantKeeper & { kept: Map<str
 }
 
 describe('the assistant', () => {
-  it('is Meow until renamed, called the way the language says it', () => {
+  it('is Navie until renamed, called the way the language says it', () => {
     const names = new AssistantNames(keeper());
-    expect(names.assistant()).toEqual({ name: 'Meow', calling: 'ミャウ' });
-    expect(names.calls()).toEqual(['ミャウ', 'Meow', 'みゃう']);
-    expect(new AssistantNames(keeper('en')).assistant()).toEqual({ name: 'Meow', calling: 'Meow' });
+    expect(names.assistant()).toEqual({ name: 'Navie', calling: 'ミャウ' });
+    expect(names.calls()).toEqual(['ミャウ', 'Navie', 'みゃう']);
+    expect(new AssistantNames(keeper('en')).assistant()).toEqual({ name: 'Navie', calling: 'Navie' });
   });
 
   it('lets go of the voice command dictionary kept when the voice had commands', () => {
@@ -54,13 +54,13 @@ describe('the assistant', () => {
   });
 
   it('tells the model the name only when the owner gave one', () => {
-    expect(languageInstruction('ja', { name: 'Meow', calling: 'ミャウ' })).not.toContain('named you');
+    expect(languageInstruction('ja', { name: 'Navie', calling: 'ミャウ' })).not.toContain('named you');
     expect(languageInstruction('ja', { name: 'Friday', calling: 'フライデー' })).toContain(
       'The user named you "Friday" and calls you "フライデー"',
     );
   });
 
-  it('has Meow call itself 私 in Japanese', () => {
+  it('has Navie call itself 私 in Japanese', () => {
     expect(languageInstruction('ja')).toContain('Call yourself 私');
     expect(languageInstruction('en')).not.toContain('Call yourself');
   });
@@ -91,7 +91,7 @@ describe('the assistant setting', () => {
 
   it('answers and changes the name and the calling, and refuses what is not one', async () => {
     current = setup(new FakeHarness());
-    expect(await shown(current)).toEqual({ name: 'Meow', calling: 'ミャウ' });
+    expect(await shown(current)).toEqual({ name: 'Navie', calling: 'ミャウ' });
     const renamed = await put(current, { name: 'Friday', calling: 'フライデー' });
     expect(await renamed.json()).toEqual({ value: { name: 'Friday', calling: 'フライデー' } });
     expect((await put(current, undefined)).status).toBe(400);

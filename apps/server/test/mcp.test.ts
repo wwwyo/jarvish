@@ -47,7 +47,7 @@ function frameIdOf(s: Setup): string {
   return frame.frameId;
 }
 
-describe("Meow's own MCP servers", () => {
+describe("Navie's own MCP servers", () => {
   async function started(options?: Parameters<typeof setup>[1]) {
     const harness = new FakeHarness();
     harness.onSend = (context, turnId) => context.emit({ type: 'text-delta', turnId, text: 'Here.' });
@@ -99,10 +99,10 @@ describe("Meow's own MCP servers", () => {
     for (const word of ['frame_add', 'conversation_clear', 'vocabulary_set', 'extensions_list']) {
       expect(instructions).toContain(word);
     }
-    expect(instructions).toContain('meow-screen');
-    expect(instructions).toContain('meow-settings');
-    expect(instructions).not.toContain('screen_look');
-    expect(roleInstructions('mac', { control: true, memory: false })).toContain('screen_look');
+    expect(instructions).toContain('navie-screen');
+    expect(instructions).toContain('navie-settings');
+    expect(instructions).not.toContain('get_pointer');
+    expect(roleInstructions('mac', { control: true, memory: false })).toContain('get_pointer');
   });
 
   it('keeps every tool and argument description to a phrase: how to use them is in the skills', async () => {
@@ -432,7 +432,7 @@ describe("Meow's own MCP servers", () => {
     const context = harness.contexts[0];
     if (!context) throw new Error('no harness session');
     const connected = await connect(s, context.mcp.token);
-    const client = throughControl(connected, s.meowControl, context);
+    const client = throughControl(connected, s.navieControl, context);
     const names = (await connected.listTools()).tools.map((tool) => tool.name);
     expect(names).toEqual(expect.arrayContaining(['list_windows', 'get_window_state']));
     expect(names).not.toContain('click');
@@ -452,7 +452,7 @@ describe("Meow's own MCP servers", () => {
     expect((await call).isError).toBeFalsy();
     expect(driver.calls).toContainEqual({
       name: 'get_window_state',
-      args: { pid: 501, window_id: 7, session: 'meow' },
+      args: { pid: 501, window_id: 7, session: 'navie' },
     });
   });
 
@@ -480,7 +480,7 @@ describe("Meow's own MCP servers", () => {
     await send('hi', 'k1');
     const context = harness.contexts[0];
     if (!context) throw new Error('no harness session');
-    const client = throughControl(await connect(s, context.mcp.token), s.meowControl, context);
+    const client = throughControl(await connect(s, context.mcp.token), s.navieControl, context);
 
     const call = client.callTool({ name: 'get_window_state', arguments: { pid: 501, window_id: 7 } });
     await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
@@ -493,7 +493,7 @@ describe("Meow's own MCP servers", () => {
     expect((await call).isError).toBeFalsy();
     expect(driver.calls).toContainEqual({
       name: 'get_window_state',
-      args: { pid: 501, window_id: 7, session: 'meow' },
+      args: { pid: 501, window_id: 7, session: 'navie' },
     });
     expect(harness.sent).toEqual(['hi']);
   });
@@ -510,7 +510,7 @@ describe("Meow's own MCP servers", () => {
     expect(textOf(await client.callTool({ name: 'vocabulary_set', arguments: { word: '風土記' } }))).toBe(
       'Added "風土記".',
     );
-    await client.callTool({ name: 'vocabulary_set', arguments: { word: 'Meow' } });
+    await client.callTool({ name: 'vocabulary_set', arguments: { word: 'Navie' } });
     expect(
       textOf(
         await client.callTool({
@@ -523,7 +523,7 @@ describe("Meow's own MCP servers", () => {
       ),
     ).toBe('Fixed "風土記": its readings are now only the ones given.');
     expect(textOf(await client.callTool({ name: 'vocabulary_list', arguments: {} }))).toBe(
-      '風土記 | readings: ふどき, フドキ\nMeow',
+      '風土記 | readings: ふどき, フドキ\nNavie',
     );
     const notKana = await client.callTool({
       name: 'vocabulary_set',
@@ -535,8 +535,8 @@ describe("Meow's own MCP servers", () => {
     expect(bad.isError).toBe(true);
     const missing = await client.callTool({ name: 'vocabulary_remove', arguments: { word: 'ない' } });
     expect(missing.isError).toBe(true);
-    expect(textOf(await client.callTool({ name: 'vocabulary_remove', arguments: { word: 'Meow' } }))).toBe(
-      'Removed "Meow".',
+    expect(textOf(await client.callTool({ name: 'vocabulary_remove', arguments: { word: 'Navie' } }))).toBe(
+      'Removed "Navie".',
     );
 
     const response = await s.app.request('/vocabulary', { headers: clientHeaders() });
@@ -552,14 +552,14 @@ describe("Meow's own MCP servers", () => {
     s.store.setWord('ミャウ', ['みゃう']);
     s.store.setWord('風土記', []);
     const rename = (args: Record<string, unknown>) => client.callTool({ name: 'vocabulary_set', arguments: args });
-    expect(textOf(await rename({ word: 'Meow', was: 'ミャウ', readings: ['ミャウ'] }))).toBe(
-      'Renamed "ミャウ" to "Meow".',
+    expect(textOf(await rename({ word: 'Navie', was: 'ミャウ', readings: ['ミャウ'] }))).toBe(
+      'Renamed "ミャウ" to "Navie".',
     );
     expect((await rename({ word: 'X', was: 'ない' })).isError).toBe(true);
-    expect((await rename({ word: '風土記', was: 'Meow' })).isError).toBe(true);
+    expect((await rename({ word: '風土記', was: 'Navie' })).isError).toBe(true);
     expect(s.store.words()).toEqual([
       { word: '風土記', readings: [] },
-      { word: 'Meow', readings: ['ミャウ'] },
+      { word: 'Navie', readings: ['ミャウ'] },
     ]);
   });
 

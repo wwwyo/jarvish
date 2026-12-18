@@ -1,6 +1,6 @@
-import type { Word } from '@meow/shared/transcription-eval.ts';
+import type { Word } from '@navie/shared/transcription-eval.ts';
 
-export { katakana, type Word } from '@meow/shared/transcription-eval.ts';
+export { katakana, type Word } from '@navie/shared/transcription-eval.ts';
 
 export const MAX_HINT_CHARS = 1000;
 

@@ -1,6 +1,6 @@
-import type { AlwaysItem } from '@meow/server/always.ts';
-import type { AddedServer, PluginServerView, SettingsView } from '@meow/server/events.ts';
-import type { Skill } from '@meow/server/extensions.ts';
+import type { AlwaysItem } from '@navie/server/always.ts';
+import type { AddedServer, PluginServerView, SettingsView } from '@navie/server/events.ts';
+import type { Skill } from '@navie/server/extensions.ts';
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
@@ -92,7 +92,7 @@ export function ConnectorsSection({
     try {
       setSettings(await client.read());
     } catch (error) {
-      console.warn('[meow] settings:', error);
+      console.warn('[navie] settings:', error);
       setNote(t.settingsUnreadable);
     }
   }, [client, t]);
@@ -110,7 +110,7 @@ export function ConnectorsSection({
         if (failure === null) await load();
         return failure === null;
       } catch (error) {
-        console.warn('[meow] settings:', error);
+        console.warn('[navie] settings:', error);
         setNote(t.failed);
         return false;
       }

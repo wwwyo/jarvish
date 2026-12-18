@@ -1,4 +1,4 @@
-import type { LiveEvent } from '@meow/server/events.ts';
+import type { LiveEvent } from '@navie/server/events.ts';
 import { useEffect, useReducer, useRef, useState } from 'react';
 
 import { type ConversationState, EMPTY, fold } from './conversation.ts';

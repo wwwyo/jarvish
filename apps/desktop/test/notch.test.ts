@@ -32,7 +32,7 @@ describe('the glass under the card', () => {
 describe('the signal, which says every state by its motion alone', () => {
   const base = { connected: true, orb: 'idle', voice: 'on', muted: false, hearing: false } as const;
 
-  it('puts what Meow is doing before what the voice is doing', () => {
+  it('puts what Navie is doing before what the voice is doing', () => {
     expect(signalOf({ ...base, connected: false })).toBe('offline');
     expect(signalOf({ ...base, orb: 'waiting', hearing: true })).toBe('waiting');
     expect(signalOf({ ...base, orb: 'thinking', voice: 'away' })).toBe('thinking');
@@ -40,7 +40,7 @@ describe('the signal, which says every state by its motion alone', () => {
     expect(signalOf({ ...base, orb: 'answering', muted: true })).toBe('answering');
   });
 
-  it('shows the voice while Meow does nothing', () => {
+  it('shows the voice while Navie does nothing', () => {
     expect(signalOf(base)).toBe('listening');
     expect(signalOf({ ...base, hearing: true })).toBe('hearing');
     expect(signalOf({ ...base, muted: true })).toBe('muted');
@@ -50,7 +50,7 @@ describe('the signal, which says every state by its motion alone', () => {
     for (const voice of ['away', 'denied', 'unsupported'] as const) expect(signalOf({ ...base, voice })).toBe('deaf');
   });
 
-  it('stands still for a moment once the owner has finished, before Meow thinks', () => {
+  it('stands still for a moment once the owner has finished, before Navie thinks', () => {
     expect(signalOf({ ...base, heard: true })).toBe('heard');
     expect(signalOf({ ...base, heard: true, orb: 'thinking' })).toBe('heard');
     expect(signalOf({ ...base, heard: true, orb: 'working' })).toBe('heard');

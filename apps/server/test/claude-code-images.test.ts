@@ -20,7 +20,7 @@ describe('the words that carry image paths', () => {
 
 describe('saved images', () => {
   it('removes the files of words that were not taken', async () => {
-    const folder = imagesFolder(mkdtempSync(join(tmpdir(), 'meow-images-')), 'c1');
+    const folder = imagesFolder(mkdtempSync(join(tmpdir(), 'navie-images-')), 'c1');
     const paths = await saveImages(folder, [
       { type: 'image/png', data: 'iVBORw0KGgo=' },
       { type: 'image/jpeg', data: '/9j/4AAQ' },

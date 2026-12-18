@@ -1,4 +1,4 @@
-import { type ActionRequest, ALLOW, DENY } from '@meow/shared/action.ts';
+import { type ActionRequest, ALLOW, DENY } from '@navie/shared/action.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { permissionOptions } from '../answers.ts';
@@ -518,12 +518,12 @@ describe('a conversation', () => {
     expect(await say('許可', 'k2', { kind: 'past', id: 'p-none' })).toMatchObject({ added: true });
     expect(await say('明日の天気は？', 'k3', { kind: 'action', id: cities })).toMatchObject({ added: true });
     expect(harness.added.at(-1)).toBe(
-      '明日の天気は？\n\n[Meow] The user has open beside the list the card waiting for their answer: "どこに泊まりますか？" ("東京", "大阪"). Their words did not pick an option; it is answered on the card.',
+      '明日の天気は？\n\n[Navie] The user has open beside the list the card waiting for their answer: "どこに泊まりますか？" ("東京", "大阪"). Their words did not pick an option; it is answered on the card.',
     );
     expect(await say('大阪', 'k4', { kind: 'action', id: cities })).toEqual({ answered: cities, choice: 'osaka' });
     expect(await say('東京', 'k5', { kind: 'past', id: cities })).toMatchObject({ added: true });
     expect(harness.added.at(-1)).toMatch(
-      /^東京\n\n\[Meow\] The user has open beside the list a card they answered "大阪" at /,
+      /^東京\n\n\[Navie\] The user has open beside the list a card they answered "大阪" at /,
     );
     expect(await say('許可', 'k6')).toEqual({ answered: del, choice: ALLOW });
     expect(
@@ -638,17 +638,17 @@ describe('the speech vocabulary from the settings window', () => {
   it('changes a word’s spelling, keeping its readings as given', async () => {
     current = setup(new FakeHarness());
     await send(current, 'PUT', { word: '風土期', readings: ['ふどき'] });
-    await send(current, 'PUT', { word: 'Meow' });
+    await send(current, 'PUT', { word: 'Navie' });
     const renamed = await send(current, 'PUT', { was: '風土期', word: '風土記', readings: ['ふどき'] });
     expect(renamed.status).toBe(200);
     expect(await renamed.json()).toEqual({
       words: [
-        { word: 'Meow', readings: [] },
+        { word: 'Navie', readings: [] },
         { word: '風土記', readings: ['ふどき'] },
       ],
     });
     expect((await send(current, 'PUT', { was: 'missing', word: 'x' })).status).toBe(404);
-    expect((await send(current, 'PUT', { was: '風土記', word: 'Meow' })).status).toBe(409);
+    expect((await send(current, 'PUT', { was: '風土記', word: 'Navie' })).status).toBe(409);
   });
 
   it("answers the settings window's preflight", async () => {

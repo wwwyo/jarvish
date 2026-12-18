@@ -1,8 +1,8 @@
 export const IFRAME = {
-  say: 'meowSay',
+  say: 'navieSay',
 } as const;
 
-export const FRAMES_BEFORE_MEOW = 'jarvis';
+export const EARLIER_FRAME_NAMES = ['meow', 'jarvis'] as const;
 
 export const MAX_SAY = 200;
 

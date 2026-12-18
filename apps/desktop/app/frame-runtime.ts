@@ -1,7 +1,7 @@
-import { FRAMES_BEFORE_MEOW, IFRAME } from './frame-iframe.ts';
+import { EARLIER_FRAME_NAMES, IFRAME } from './frame-iframe.ts';
 
-const meow = {
+const navie = {
   say: (text: string) => parent.postMessage({ [IFRAME.say]: String(text) }, '*'),
 };
 
-Object.assign(globalThis, { meow, [FRAMES_BEFORE_MEOW]: meow });
+Object.assign(globalThis, { navie }, Object.fromEntries(EARLIER_FRAME_NAMES.map((name) => [name, navie])));

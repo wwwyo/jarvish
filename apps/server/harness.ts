@@ -1,18 +1,18 @@
-import type { ActionRequest } from '@meow/shared/action.ts';
-import type { Effort } from '@meow/shared/effort.ts';
-import type { PromptImage } from '@meow/shared/images.ts';
-import type { Language } from '@meow/shared/language.ts';
-import type { PermissionMode } from '@meow/shared/permission-mode.ts';
-import type { WorkEvent } from '@meow/shared/work.ts';
+import type { ActionRequest } from '@navie/shared/action.ts';
+import type { Effort } from '@navie/shared/effort.ts';
+import type { PromptImage } from '@navie/shared/images.ts';
+import type { Language } from '@navie/shared/language.ts';
+import type { PermissionMode } from '@navie/shared/permission-mode.ts';
+import type { WorkEvent } from '@navie/shared/work.ts';
 
 import type { Assistant } from './assistant.ts';
-import type { ContextDetail, MeowEvent, ModelChoice } from './events.ts';
+import type { ContextDetail, ModelChoice, NavieEvent } from './events.ts';
 import type { Words } from './words/index.ts';
 
 export type { ModelChoice } from './events.ts';
 
 export type HarnessEvent = Exclude<
-  MeowEvent,
+  NavieEvent,
   | { type: 'turn-start' }
   | { type: 'turn-add' }
   | { type: 'action' }

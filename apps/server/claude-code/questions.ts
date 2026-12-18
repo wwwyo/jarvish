@@ -1,4 +1,4 @@
-import type { ActionRequest } from '@meow/shared/action.ts';
+import type { ActionRequest } from '@navie/shared/action.ts';
 
 import { permissionOptions } from '../answers.ts';
 import type { Words } from '../words/index.ts';

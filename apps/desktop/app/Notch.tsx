@@ -51,7 +51,7 @@ export function NotchSignal({
       data-state={state}
       data-ring={ringed(state) ? '' : undefined}
       role="img"
-      aria-label={`Meow: ${label}`}
+      aria-label={`Navie: ${label}`}
     >
       {BARS.map((weight, index) => (
         <span

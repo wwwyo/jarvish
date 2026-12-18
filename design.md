@@ -1,4 +1,4 @@
-# Design — Meow
+# Design — Navie
 
 The source of the desktop app's colors, type and spacing. `apps/desktop/app/styles.css` opens with the two CSS blocks below, word for word, and `apps/desktop/test/styles.test.ts` fails when they differ or when a rule outside them writes a color that is not one of these tokens. To change a value, change it here and copy the block to the top of `apps/desktop/app/styles.css`.
 
@@ -155,4 +155,4 @@ Palette tokens are named by hue and HSL lightness × 1000 (`--gray-965` is `#f5f
 - The top of `apps/desktop/app/styles.css` (the Tokens and Components blocks above). The test checks it.
 
 ## Notes
-- Extracted from `apps/desktop/app/styles.css` on 2026-12-09. Frames Meow draws (served from `frame:`) choose their own colors and are not bound by this file.
+- Extracted from `apps/desktop/app/styles.css` on 2026-12-09. Frames Navie draws (served from `frame:`) choose their own colors and are not bound by this file.

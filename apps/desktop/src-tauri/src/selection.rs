@@ -1,5 +1,5 @@
 //! The text the owner has selected in the window they pointed at, read through the Accessibility API for
-//! `screen_look`, with no key sent and the clipboard untouched. Never Meow's own text or a password field's.
+//! `get_pointer`, with no key sent and the clipboard untouched. Never Navie's own text or a password field's.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use serde::Deserialize;
@@ -78,7 +78,7 @@ fn from_panel(window: &WebviewWindow) -> Result<(), String> {
 }
 
 /// The text selected in the element that has the focus in the app `pid`, when that element is in the window at
-/// `bounds`, read through Accessibility with no key sent and the clipboard untouched. Never Meow's own text or a
+/// `bounds`, read through Accessibility with no key sent and the clipboard untouched. Never Navie's own text or a
 /// password field's.
 #[tauri::command]
 pub async fn selected_text(

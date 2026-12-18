@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 function path(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'meow-vocabulary-'));
+  const dir = mkdtempSync(join(tmpdir(), 'navie-vocabulary-'));
   dirs.push(dir);
   return join(dir, 'jarvis.sqlite');
 }
@@ -37,13 +37,13 @@ describe('the speech vocabulary', () => {
     const file = path();
     const old = new DatabaseSync(file);
     old.exec(`CREATE TABLE vocabulary (word TEXT PRIMARY KEY, readings TEXT NOT NULL DEFAULT '[]', mistakes TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL);
-      INSERT INTO vocabulary VALUES ('風土記', '["ふどき"]', '["フドキ","不動機","ふどき"]', 'x'), ('Meow', '[]', '["Jervis"]', 'x'), ('壊れ', 'no', 'no', 'x');`);
+      INSERT INTO vocabulary VALUES ('風土記', '["ふどき"]', '["フドキ","不動機","ふどき"]', 'x'), ('Navie', '[]', '["Jervis"]', 'x'), ('壊れ', 'no', 'no', 'x');`);
     old.close();
 
     const store = new Store(file);
     expect(store.words()).toEqual([
       { word: '風土記', readings: ['ふどき', 'フドキ'] },
-      { word: 'Meow', readings: [] },
+      { word: 'Navie', readings: [] },
       { word: '壊れ', readings: [] },
     ]);
     store.setWord('風土記', ['ふどき']);

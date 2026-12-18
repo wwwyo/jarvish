@@ -1,4 +1,4 @@
-import { type Looking, LOOKING_AT_NOTHING, type Pointing } from '@meow/shared/edge-card.ts';
+import { type Looking, LOOKING_AT_NOTHING, type Pointing } from '@navie/shared/edge-card.ts';
 
 import type { SendResult, StoredEvent } from './wrapper.ts';
 
@@ -125,7 +125,7 @@ export class Talk {
       from.dropped = true;
       full = from.complete || from.begun ? `${from.text.trimEnd()}\n${words.trimStart()}` : joined(from.text, words);
       if (from.turnId) this.#turns.delete(from.turnId);
-      await this.#parts.abort().catch((error) => console.warn('[meow] voice: abort:', error));
+      await this.#parts.abort().catch((error) => console.warn('[navie] voice: abort:', error));
     }
     const looking = Promise.all([seenAtStart, pointing]).then(([seen, at]) => ({ ...seen, ...at }));
     const sent: Sent = {
@@ -147,7 +147,7 @@ export class Talk {
     try {
       result = await this.#parts.send(full, seen);
     } catch (error) {
-      console.warn('[meow] voice: could not send the words:', error);
+      console.warn('[navie] voice: could not send the words:', error);
       if (!sent.dropped) this.#forget(sent);
       if (this.#sent === sent) this.#sent = null;
       this.#parts.unsent?.(full, seen);

@@ -29,7 +29,7 @@ pub(crate) fn set_start_at_login(on: bool) -> Result<bool, String> {
         let program = std::env::current_exe().map_err(|error| error.to_string())?;
         let program = program.to_str().ok_or("the app's path is not text")?;
         if !in_app_bundle(program) {
-            return Err("opening at login works only from the installed Meow.app".into());
+            return Err("opening at login works only from the installed Navie.app".into());
         }
         write_agent(&file, &agent(program))?;
     } else {
@@ -56,15 +56,18 @@ pub(crate) fn follow_the_app() {
     if let Some(now) = moved_agent(kept.as_deref(), program, |path| Path::new(path).is_file())
         && let Err(error) = write_agent(&file, &now)
     {
-        eprintln!("[meow] could not move opening at login to this app: {error}");
+        eprintln!("[navie] could not move opening at login to this app: {error}");
     }
 }
 
-const BEFORE_MEOW: &str = "/Jarvis.app/Contents/MacOS/jarvis";
+const EARLIER: [&str; 2] = [
+    "/Meow.app/Contents/MacOS/meow",
+    "/Jarvis.app/Contents/MacOS/jarvis",
+];
 
 fn moved_agent(kept: Option<&str>, program: &str, exists: impl Fn(&str) -> bool) -> Option<String> {
     let opened = opened_at_login(kept?)?;
-    let left_behind = !exists(&opened) || opened.ends_with(BEFORE_MEOW);
+    let left_behind = !exists(&opened) || EARLIER.iter().any(|earlier| opened.ends_with(earlier));
     (left_behind && opened != program && in_app_bundle(program)).then(|| agent(program))
 }
 
@@ -145,10 +148,11 @@ mod tests {
 
     #[test]
     fn starts_the_app_once_at_login() {
-        let plist = agent("/Applications/Meow & Co.app/Contents/MacOS/meow");
+        let plist = agent("/Applications/Navie & Co.app/Contents/MacOS/navie");
         assert!(plist.contains(&format!("<string>{APP_ID}</string>")));
         assert!(
-            plist.contains("<string>/Applications/Meow &amp; Co.app/Contents/MacOS/meow</string>")
+            plist
+                .contains("<string>/Applications/Navie &amp; Co.app/Contents/MacOS/navie</string>")
         );
         assert!(plist.contains("<key>RunAtLoad</key>\n  <true/>"));
         assert!(plist.contains("<key>KeepAlive</key>\n  <false/>"));
@@ -156,21 +160,28 @@ mod tests {
 
     #[test]
     fn opens_at_login_only_from_the_installed_app() {
-        assert!(in_app_bundle("/Applications/Meow.app/Contents/MacOS/meow"));
+        assert!(in_app_bundle(
+            "/Applications/Navie.app/Contents/MacOS/navie"
+        ));
         assert!(!in_app_bundle(
-            "/Users/me/jarvish/src-tauri/target/debug/meow"
+            "/Users/me/jarvish/src-tauri/target/debug/navie"
         ));
     }
 
     #[test]
     fn moves_opening_at_login_only_from_an_app_left_behind() {
         let jarvis = "/Users/me/jarvish/src-tauri/target/release/bundle/macos/Jarvis.app/Contents/MacOS/jarvis";
-        let now = "/Users/me/jarvish/apps/desktop/src-tauri/target/release/bundle/macos/Meow.app/Contents/MacOS/meow";
-        let elsewhere = "/Users/me/worktrees/a & b/Meow.app/Contents/MacOS/meow";
+        let now = "/Users/me/jarvish/apps/desktop/src-tauri/target/release/bundle/macos/Navie.app/Contents/MacOS/navie";
+        let elsewhere = "/Users/me/worktrees/a & b/Navie.app/Contents/MacOS/navie";
         let all_there = |_: &str| true;
         let none_there = |_: &str| false;
         assert_eq!(
             moved_agent(Some(&agent(jarvis)), now, all_there),
+            Some(agent(now))
+        );
+        let meow = "/Users/me/jarvish/apps/desktop/src-tauri/target/release/bundle/macos/Meow.app/Contents/MacOS/meow";
+        assert_eq!(
+            moved_agent(Some(&agent(meow)), now, all_there),
             Some(agent(now))
         );
         assert_eq!(moved_agent(Some(&agent(elsewhere)), now, all_there), None);
@@ -183,7 +194,7 @@ mod tests {
         assert_eq!(
             moved_agent(
                 Some(&agent(jarvis)),
-                "/Users/me/jarvish/apps/desktop/src-tauri/target/debug/meow",
+                "/Users/me/jarvish/apps/desktop/src-tauri/target/debug/navie",
                 none_there
             ),
             None
@@ -192,7 +203,7 @@ mod tests {
 
     #[test]
     fn reads_back_the_program_it_opens() {
-        let program = "/Applications/Meow & Co.app/Contents/MacOS/meow";
+        let program = "/Applications/Navie & Co.app/Contents/MacOS/navie";
         assert_eq!(opened_at_login(&agent(program)).as_deref(), Some(program));
         assert_eq!(opened_at_login("<plist/>"), None);
     }

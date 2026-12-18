@@ -27,13 +27,20 @@ describe('the window the user meant', () => {
     expect(meant(windows, { x: 10, y: 10 }, [])?.window.window_id).toBe(5);
   });
 
-  it('takes the front window when the pointer is on none, without a pointer', () => {
-    const found = meant([window(1, 1), window(2, 2)], { x: 900, y: 900 }, []);
-    expect(found).toMatchObject({ window: { window_id: 2 }, pointer: null });
+  it('takes the front window and keeps the pointer, wherever the pointer is', () => {
+    const behind = window(1, 1, { bounds: { x: 600, y: 0, width: 500, height: 500 } });
+    expect(meant([behind, window(2, 2)], { x: 700, y: 10 }, [])).toMatchObject({
+      window: { window_id: 2 },
+      pointer: { x: 700, y: 10 },
+    });
   });
 
-  it('finds nothing when only Meow is on screen', () => {
-    expect(meant([window(1, 1, { app_name: 'Meow' })], { x: 10, y: 10 }, [])).toBeNull();
+  it("skips Navie's own windows in front", () => {
+    expect(meant([window(1, 1), window(2, 2, { pid: 99 })], { x: 10, y: 10 }, [99])?.window.window_id).toBe(1);
+  });
+
+  it('finds nothing when only Navie is on screen', () => {
+    expect(meant([window(1, 1, { app_name: 'Navie' })], { x: 10, y: 10 }, [])).toBeNull();
   });
 });
 

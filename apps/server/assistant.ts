@@ -1,4 +1,4 @@
-import type { Language } from '@meow/shared/language.ts';
+import type { Language } from '@navie/shared/language.ts';
 import { z } from 'zod';
 
 export interface Assistant {
@@ -6,11 +6,11 @@ export interface Assistant {
   calling: string;
 }
 
-export const DEFAULT_NAME = 'Meow';
+export const DEFAULT_NAME = 'Navie';
 
-const DEFAULT_CALLING: Record<Language, string> = { en: 'Meow', ja: 'ミャウ' };
+const DEFAULT_CALLING: Record<Language, string> = { en: 'Navie', ja: 'ミャウ' };
 
-const DEFAULT_CALLS = ['ミャウ', 'みゃう', 'Meow'];
+const DEFAULT_CALLS = ['ミャウ', 'みゃう', 'Navie'];
 
 export const MAX_NAME = 30;
 

@@ -1,6 +1,6 @@
-import type { SetSummary, SetView } from '@meow/server/transcription-eval.ts';
-import { EVENTS } from '@meow/shared/desktop.ts';
-import { EVAL_SOURCES, type EvalSource, type ScoredResult } from '@meow/shared/transcription-eval.ts';
+import type { SetSummary, SetView } from '@navie/server/transcription-eval.ts';
+import { EVENTS } from '@navie/shared/desktop.ts';
+import { EVAL_SOURCES, type EvalSource, type ScoredResult } from '@navie/shared/transcription-eval.ts';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -60,7 +60,7 @@ function rateCell(t: Messages, result: ScoredResult | undefined): string {
 }
 
 function sourceName(t: Messages, source: EvalSource): string {
-  return source === 'jarvis' ? t.evalFromMeow : t.evalFromClaude;
+  return source === 'jarvis' ? t.evalFromNavie : t.evalFromClaude;
 }
 
 const FIRST_READ_TRIES = 15;

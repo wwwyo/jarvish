@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { ImageType, PromptImage } from '@meow/shared/images.ts';
+import type { ImageType, PromptImage } from '@navie/shared/images.ts';
 
 const EXTENSIONS: Record<ImageType, string> = {
   'image/png': 'png',

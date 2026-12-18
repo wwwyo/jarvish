@@ -1,4 +1,4 @@
-import { MAX_IMAGES } from '@meow/shared/images.ts';
+import { MAX_IMAGES } from '@navie/shared/images.ts';
 import { describe, expect, it } from 'vitest';
 
 import {

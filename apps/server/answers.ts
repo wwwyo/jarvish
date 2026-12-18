@@ -1,4 +1,4 @@
-import { type ActionOption, type ActionRequest, ALLOW, ALWAYS, DENY } from '@meow/shared/action.ts';
+import { type ActionOption, type ActionRequest, ALLOW, ALWAYS, DENY } from '@navie/shared/action.ts';
 
 import type { Words } from './words/index.ts';
 

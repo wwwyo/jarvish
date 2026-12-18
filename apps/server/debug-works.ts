@@ -1,4 +1,4 @@
-import type { Work, WorkKind, WorkState } from '@meow/shared/work.ts';
+import type { Work, WorkKind, WorkState } from '@navie/shared/work.ts';
 
 export const HIDDEN = '••••';
 export const MAX_DEBUG_WORKS = 50;

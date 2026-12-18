@@ -15,26 +15,26 @@ const shared = join(root, 'packages/shared/src/links.ts');
 
 new RuleTester().run('workspace-imports', workspaceImports as never, {
   valid: [
-    { code: 'import { saidByUser } from "@meow/shared/turn-from.ts";', filename: desktop },
-    { code: 'import { saidByUser } from "@meow/shared/turn-from.ts";', filename: server },
+    { code: 'import { saidByUser } from "@navie/shared/turn-from.ts";', filename: desktop },
+    { code: 'import { saidByUser } from "@navie/shared/turn-from.ts";', filename: server },
     { code: 'import { readFileSync } from "node:fs";', filename: shared },
     { code: 'import { ledger } from "./setting-ledger.ts";', filename: server },
-    { code: 'import type { LiveEvent } from "@meow/server/events.ts";', filename: desktop },
+    { code: 'import type { LiveEvent } from "@navie/server/events.ts";', filename: desktop },
     { code: 'import { links } from "../../packages/shared/src/links.ts";', filename: join(root, 'test/links.ts') },
   ],
   invalid: [
     {
-      code: 'import { saidByUser } from "@meow/server/events.ts";',
+      code: 'import { saidByUser } from "@navie/server/events.ts";',
       filename: desktop,
       errors: [{ messageId: 'appUsesApp' }],
     },
     {
-      code: 'import { type LiveEvent, type MeowEvent } from "@meow/server/events.ts";',
+      code: 'import { type LiveEvent, type NavieEvent } from "@navie/server/events.ts";',
       filename: desktop,
       errors: [{ messageId: 'appUsesApp' }],
     },
     {
-      code: 'import { type LiveEvent, saidByUser } from "@meow/server/events.ts";',
+      code: 'import { type LiveEvent, saidByUser } from "@navie/server/events.ts";',
       filename: desktop,
       errors: [{ messageId: 'appUsesApp' }],
     },
@@ -44,12 +44,12 @@ new RuleTester().run('workspace-imports', workspaceImports as never, {
       errors: [{ messageId: 'appUsesApp' }],
     },
     {
-      code: 'const page = await import("@meow/desktop/app/App.tsx");',
+      code: 'const page = await import("@navie/desktop/app/App.tsx");',
       filename: server,
       errors: [{ messageId: 'appUsesApp' }],
     },
     {
-      code: 'import type { LiveEvent } from "@meow/server/events.ts";',
+      code: 'import type { LiveEvent } from "@navie/server/events.ts";',
       filename: shared,
       errors: [{ messageId: 'packageUsesApp' }],
     },

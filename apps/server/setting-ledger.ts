@@ -1,6 +1,6 @@
-import { type Effort, EFFORTS } from '@meow/shared/effort.ts';
-import { type Language, LANGUAGES } from '@meow/shared/language.ts';
-import { PERMISSION_MODES, type PermissionMode } from '@meow/shared/permission-mode.ts';
+import { type Effort, EFFORTS } from '@navie/shared/effort.ts';
+import { type Language, LANGUAGES } from '@navie/shared/language.ts';
+import { PERMISSION_MODES, type PermissionMode } from '@navie/shared/permission-mode.ts';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
@@ -248,7 +248,7 @@ export function ledger(deps: LedgerDeps): Ledger {
               memory.dreamer.moveTo(dir);
             } catch (error) {
               if (!(error instanceof Refused)) throw error;
-              console.error(`[meow] memory: ${error.message}`);
+              console.error(`[navie] memory: ${error.message}`);
               return { error: error.reason, status: 409 };
             }
             return null;

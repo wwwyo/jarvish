@@ -1,6 +1,6 @@
-import type { PastAction } from '@meow/server/events.ts';
-import { DENY } from '@meow/shared/action.ts';
-import { type EdgeCard, type EdgeCardKind, sameCard } from '@meow/shared/edge-card.ts';
+import type { PastAction } from '@navie/server/events.ts';
+import { DENY } from '@navie/shared/action.ts';
+import { type EdgeCard, type EdgeCardKind, sameCard } from '@navie/shared/edge-card.ts';
 
 import type { OpenAction } from './conversation.ts';
 

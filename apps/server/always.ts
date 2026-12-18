@@ -302,7 +302,7 @@ async function readResource(
   options: AlwaysOptions,
   timeout: number,
 ): Promise<string> {
-  const client = new Client({ name: 'meow-always', version: '0.1.0' });
+  const client = new Client({ name: 'navie-always', version: '0.1.0' });
   try {
     await client.connect(await (options.transport ?? transportFor)(entry, options.env ?? process.env), { timeout });
     const result = await client.readResource({ uri }, { timeout });

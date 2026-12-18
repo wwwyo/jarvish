@@ -1,4 +1,4 @@
-import type { SettingsView } from '@meow/server/events.ts';
+import type { SettingsView } from '@navie/server/events.ts';
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { ChevronRight, KeyRound, Plus } from 'lucide-react';
@@ -23,7 +23,7 @@ export function SecretsSection({ client, shown }: { client: SettingsClient; show
     try {
       setSecrets((await client.read()).secrets);
     } catch (error) {
-      console.warn('[meow] settings:', error);
+      console.warn('[navie] settings:', error);
       setNote(t.settingsUnreadable);
     }
   }, [client, t]);
@@ -41,7 +41,7 @@ export function SecretsSection({ client, shown }: { client: SettingsClient; show
         if (failure === null) await load();
         return failure === null;
       } catch (error) {
-        console.warn('[meow] settings:', error);
+        console.warn('[navie] settings:', error);
         setNote(t.failed);
         return false;
       }

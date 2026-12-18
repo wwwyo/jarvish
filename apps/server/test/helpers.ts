@@ -2,10 +2,10 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { PromptImage } from '@meow/shared/images.ts';
-import type { Language } from '@meow/shared/language.ts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { PromptImage } from '@navie/shared/images.ts';
+import type { Language } from '@navie/shared/language.ts';
 
 import type { Always } from '../always.ts';
 import { type AppOptions, createApp } from '../app.ts';
@@ -15,12 +15,12 @@ import type { Driver, DriverAnswer, DriverTool } from '../control/cua.ts';
 import { DEFAULT_POLICY } from '../control/policy.ts';
 import type { ControlSetup } from '../control/tools.ts';
 import { Conversations } from '../conversations.ts';
-import type { MeowEvent } from '../events.ts';
+import type { NavieEvent } from '../events.ts';
 import type { FinishForm } from '../forms.ts';
 import { Frames } from '../frames.ts';
 import type { Harness, HarnessContext, HarnessSession } from '../harness.ts';
 import { McpOAuth, OAuthKeychain } from '../mcp-oauth.ts';
-import { meowRules } from '../mcp.ts';
+import { navieRules } from '../mcp.ts';
 import type { MemorySetup } from '../memory/routes.ts';
 import type { OwnerServers } from '../owner-servers.ts';
 import { SecretsKeychain } from '../secrets.ts';
@@ -132,7 +132,7 @@ export interface Setup {
   store: Store;
   dir: string;
   works: Works | null;
-  meowControl: Control;
+  navieControl: Control;
   cleanup(): Promise<void>;
 }
 
@@ -161,7 +161,7 @@ export function setup(
     owners?: OwnerServers;
   } = {},
 ): Setup {
-  const dir = mkdtempSync(join(tmpdir(), 'meow-server-'));
+  const dir = mkdtempSync(join(tmpdir(), 'navie-server-'));
   const store = new Store(join(dir, 'jarvis.sqlite'));
   const language = options.language === undefined ? 'ja' : options.language;
   if (language) store.setLanguage(language);
@@ -177,16 +177,16 @@ export function setup(
   const always = options.always?.(dir, store);
   const selections = new Selections(conversations);
   const works = options.works ? worksFor(conversations, store) : null;
-  const meowControl = new Control({
+  const navieControl = new Control({
     policy: options.control?.policy ?? DEFAULT_POLICY,
     permissions: new ToolPermissions({ extensions: store }),
-    rules: meowRules({
+    rules: navieRules({
       conversations,
       ...(options.control ? { control: options.control } : {}),
     }),
   });
   const app = createApp({
-    passes: meowControl,
+    passes: navieControl,
     conversations,
     frames,
     selections,
@@ -217,7 +217,7 @@ export function setup(
     store,
     dir,
     works,
-    meowControl,
+    navieControl,
     cleanup: async () => {
       works?.close();
       await options.owners?.close();
@@ -242,8 +242,8 @@ export function clientHeaders(extra: Record<string, string> = {}): Record<string
   return { host: HOST, authorization: `Bearer ${CLIENT_TOKEN}`, 'content-type': 'application/json', ...extra };
 }
 
-export function eventsOf(store: Store, conversationId: string): MeowEvent[] {
-  return store.events(conversationId, 0).map(({ seq: _seq, at: _at, ...event }) => event as MeowEvent);
+export function eventsOf(store: Store, conversationId: string): NavieEvent[] {
+  return store.events(conversationId, 0).map(({ seq: _seq, at: _at, ...event }) => event as NavieEvent);
 }
 
 export async function waitFor<T>(check: () => T | undefined | null | false, ms = 2_000): Promise<T> {
@@ -347,12 +347,12 @@ export async function connectRoles(
   };
 }
 
-export function throughControl(client: RoleClients, meowControl: Control, context: HarnessContext) {
+export function throughControl(client: RoleClients, navieControl: Control, context: HarnessContext) {
   return {
     async callTool(call: { name: string; arguments?: Record<string, unknown> }): Promise<ToolAnswer> {
       const input = call.arguments ?? {};
       const role = await client.roleOf(call.name);
-      const verdict = await meowControl.decide(context.mcp.token, `mcp__${role}__${call.name}`, input, {
+      const verdict = await navieControl.decide(context.mcp.token, `mcp__${role}__${call.name}`, input, {
         action: (request) => context.action(request),
         words: () => wordsFor(context.language()),
       });

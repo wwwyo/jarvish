@@ -1,4 +1,4 @@
-import type { ActionRequest, FormValues } from '@meow/shared/action.ts';
+import type { ActionRequest, FormValues } from '@navie/shared/action.ts';
 import { z } from 'zod';
 
 import type { McpServerEntry } from './extensions.ts';
@@ -18,7 +18,7 @@ export interface StandingForm {
 export const STANDING_FORMS = 'standing-forms';
 
 export const STANDING =
-  'The card stays among the user’s actions until they answer it, and Meow does it then. Do not ask again or wait for it.';
+  'The card stays among the user’s actions until they answer it, and Navie does it then. Do not ask again or wait for it.';
 
 const standingForms = z.array(
   z.object({

@@ -1,4 +1,4 @@
-import type { AppSettingsNow } from '@meow/shared/app-settings.ts';
+import type { AppSettingsNow } from '@navie/shared/app-settings.ts';
 import { describe, expect, it } from 'vitest';
 
 import { AppBridge, NO_SCREEN, PANEL_SILENT } from '../app-calls.ts';
@@ -19,7 +19,7 @@ function screens(listening: number) {
   };
 }
 
-describe('calls from Meow to the panel for the settings kept in the app', () => {
+describe('calls from Navie to the panel for the settings kept in the app', () => {
   it('fails at once when no screen is connected', async () => {
     expect(await new AppBridge(screens(0)).call('c1', { method: 'read' })).toEqual({ ok: false, message: NO_SCREEN });
   });

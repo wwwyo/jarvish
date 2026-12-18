@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Agent, type AgentMessage, type AgentTool, type ThinkingLevel } from '@earendil-works/pi-agent-core';
 import type { Api, ImageContent, Model, Models, Usage } from '@earendil-works/pi-ai';
-import type { PromptImage } from '@meow/shared/images.ts';
+import type { PromptImage } from '@navie/shared/images.ts';
 
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { type Asking, type Verdict } from '../control/control.ts';
@@ -284,7 +284,7 @@ class PiSession implements HarnessSession {
         systemPrompt:
           `${this.#context.instructions ?? options.instructions}\n\n${told}` +
           always +
-          meowInstructions(this.#tools.instructions) +
+          navieInstructions(this.#tools.instructions) +
           skillsInstructions(allSkills),
         model,
         ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
@@ -408,7 +408,7 @@ class PiSession implements HarnessSession {
     this.#turnId = null;
     if (stopReason === 'error') {
       const errorMessage = last && last.role === 'assistant' ? (last.errorMessage ?? '') : '';
-      console.error(`[meow] pi turn ${turnId} in ${this.#context.conversationId} failed: ${errorMessage}`);
+      console.error(`[navie] pi turn ${turnId} in ${this.#context.conversationId} failed: ${errorMessage}`);
       const [kind, message] = errorNotice(errorMessage, this.#words());
       this.#notice(kind, message);
       this.#emit({ type: 'turn-end', turnId, reason: 'failed' });
@@ -418,7 +418,7 @@ class PiSession implements HarnessSession {
   }
 
   #fail(turnId: string, error: unknown): void {
-    console.error(`[meow] pi turn ${turnId} in ${this.#context.conversationId} failed:`, error);
+    console.error(`[navie] pi turn ${turnId} in ${this.#context.conversationId} failed:`, error);
     this.#save();
     if (this.#turnId !== turnId) return;
     this.#turnId = null;
@@ -432,7 +432,7 @@ class PiSession implements HarnessSession {
     try {
       this.#options.transcripts.saveTranscript(this.resumeId, kept(agent.state.messages));
     } catch (error) {
-      console.error(`[meow] could not keep the pi conversation ${this.#context.conversationId}:`, error);
+      console.error(`[navie] could not keep the pi conversation ${this.#context.conversationId}:`, error);
     }
   }
 
@@ -506,7 +506,7 @@ async function within(promise: Promise<unknown>, ms: number): Promise<boolean> {
   }
 }
 
-function meowInstructions(text: string): string {
+function navieInstructions(text: string): string {
   if (!text) return '';
   return `\n\nWhat each MCP server's tools are for (named mcp__<server>__<tool> here):\n${text}`;
 }

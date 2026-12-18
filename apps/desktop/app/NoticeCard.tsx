@@ -1,4 +1,4 @@
-import type { NoticeKind } from '@meow/server/events.ts';
+import type { NoticeKind } from '@navie/server/events.ts';
 import { Button } from '@ui-sdk/react/button';
 import {
   AlertTriangle,
