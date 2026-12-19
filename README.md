@@ -11,7 +11,7 @@ jarvish runs Navie, a personal AI for one owner, on the owner's Mac. Say or type
 
 > **Early.** It runs on an Apple silicon Mac (macOS 13 or later), for one person, on your own Claude subscription or Anthropic API key. You build it from this repository.
 
-Point at a page in another app and say "what is this?". Navie reads the window in front, nearest your pointer first, and answers on a card under the notch. Anything that would send, post, delete or spend waits for your yes on a card at the right edge of the screen.
+Point at a page in another app and say "what is this?". Navie reads the window under your pointer, nearest the pointer first, and answers on a card under the notch. Anything that would send, post, delete or spend waits for your yes on a card at the right edge of the screen.
 
 ## Features
 

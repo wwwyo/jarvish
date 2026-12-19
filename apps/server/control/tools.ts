@@ -200,7 +200,7 @@ function registerPointer(server: McpServer, look: PointerLook, passed: Passed): 
     POINTER_TOOL,
     {
       title: 'Get what the user points at',
-      description: 'The front window as the user finished speaking: selection, text nearest the pointer and a picture.',
+      description: 'The window under the pointer as the user finished speaking: selection, nearby text and a picture.',
       inputSchema: {},
     },
     async (args): Promise<ToolResult> => {

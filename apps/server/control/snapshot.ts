@@ -175,10 +175,13 @@ export function meant(
     .sort((a, b) => (b.z_index ?? -1) - (a.z_index ?? -1));
   const own = (window: Listed) =>
     ownPids.includes(window.pid) || OWN_NAMES.includes(window.app_name.trim().toLowerCase());
-  const front = shown.find((window) => window.layer === 0 && !own(window));
-  if (!front) return null;
-  const titled = shown.find((window) => window.layer === 0 && window.pid === front.pid && titleOf(window) !== null);
-  return { window: titled ?? front, pointer };
+  const others = shown.filter((window) => window.layer === 0 && !own(window));
+  const under = (window: Listed) => pointer !== null && contains(window.bounds, pointer);
+  const chosen = others.find(under) ?? others[0];
+  if (!chosen) return null;
+  if (titleOf(chosen) !== null) return { window: chosen, pointer };
+  const titled = others.filter((window) => window.pid === chosen.pid && titleOf(window) !== null);
+  return { window: titled.find(under) ?? titled[0] ?? chosen, pointer };
 }
 
 export function lookedAt(snapshot: ScreenSnapshot): {
