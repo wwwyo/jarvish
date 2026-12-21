@@ -20,51 +20,32 @@ function path(): string {
 }
 
 describe('the speech vocabulary', () => {
-  it('keeps a word with its readings in kana, and refuses a reading that is not kana', () => {
+  it('keeps a word with its one reading in kana, and refuses a reading that is not kana', () => {
     const store = new Store(path());
-    expect(keepWord(store, { word: 'PRD', readings: ['ピーアールディー', 'ピーアールディー', 'PRD'] })).toBe(
-      'bad-word',
-    );
-    expect(keepWord(store, { word: 'PRD', readings: ['ピーアールディー', 'ピーアールディー'] })).toBe('added');
-    expect(store.words()).toEqual([{ word: 'PRD', readings: ['ピーアールディー'] }]);
-    expect(keepWord(store, { word: 'PRD', readings: ['ぴーあーるでぃー'] })).toBe('fixed');
-    expect(keepWord(store, { word: '風土記', readings: Array.from({ length: 21 }, () => 'ふどき') })).toBe('bad-word');
-    expect(store.words()).toEqual([{ word: 'PRD', readings: ['ぴーあーるでぃー'] }]);
+    expect(keepWord(store, { word: 'PRD', reading: 'PRD' })).toBe('bad-word');
+    expect(keepWord(store, { word: 'PRD', reading: 'ピーアールディー' })).toBe('added');
+    expect(store.words()).toEqual([{ word: 'PRD', reading: 'ピーアールディー' }]);
+    expect(keepWord(store, { word: 'PRD', reading: 'ぴーあーるでぃー' })).toBe('fixed');
+    expect(keepWord(store, { word: '風土記', reading: '不動機' })).toBe('bad-word');
+    expect(keepWord(store, { word: 'ふどき', reading: 'ふどき' })).toBe('added');
+    expect(store.words()).toEqual([{ word: 'PRD', reading: 'ぴーあーるでぃー' }, { word: 'ふどき' }]);
+    expect(keepWord(store, { word: 'PRD' })).toBe('fixed');
+    expect(store.words()[0]).toEqual({ word: 'PRD' });
     store.close();
   });
 
-  it('folds the mishearings a word kept before into its readings when they are kana, and drops the rest', () => {
+  it('keeps the first kana reading of a word that kept several, and drops its mishearings', () => {
     const file = path();
     const old = new DatabaseSync(file);
     old.exec(`CREATE TABLE vocabulary (word TEXT PRIMARY KEY, readings TEXT NOT NULL DEFAULT '[]', mistakes TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL);
-      INSERT INTO vocabulary VALUES ('風土記', '["ふどき"]', '["フドキ","不動機","ふどき"]', 'x'), ('Navie', '[]', '["Jervis"]', 'x'), ('壊れ', 'no', 'no', 'x');`);
+      INSERT INTO vocabulary VALUES ('風土記', '["不動機","ふどき","フドキ"]', '["ふどきい"]', 'x'), ('Navie', '[]', '["なびい"]', 'x'), ('壊れ', 'no', 'no', 'x');`);
     old.close();
 
     const store = new Store(file);
-    expect(store.words()).toEqual([
-      { word: '風土記', readings: ['ふどき', 'フドキ'] },
-      { word: 'Navie', readings: [] },
-      { word: '壊れ', readings: [] },
-    ]);
-    store.setWord('風土記', ['ふどき']);
+    expect(store.words()).toEqual([{ word: '風土記', reading: 'ふどき' }, { word: 'Navie' }, { word: '壊れ' }]);
     store.close();
     const again = new Store(file);
-    expect(again.words()[0]).toEqual({ word: '風土記', readings: ['ふどき'] });
+    expect(again.words()[0]).toEqual({ word: '風土記', reading: 'ふどき' });
     again.close();
-  });
-
-  it('keeps only kana readings, at most 20, in a vocabulary from before the mishearings were kept apart', () => {
-    const file = path();
-    const old = new DatabaseSync(file);
-    const many = JSON.stringify(Array.from({ length: 22 }, (_, i) => `ふどき${'あ'.repeat(i)}`));
-    old.exec(`CREATE TABLE vocabulary (word TEXT PRIMARY KEY, readings TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL);
-      INSERT INTO vocabulary VALUES ('風土記', '["ふどき","不動機"]', 'x'), ('多い', '${many}', 'x');`);
-    old.close();
-
-    const store = new Store(file);
-    expect(store.words()[0]).toEqual({ word: '風土記', readings: ['ふどき'] });
-    expect(store.words()[1]?.readings).toHaveLength(20);
-    expect(keepWord(store, { word: '多い', readings: store.words()[1]?.readings.slice(1) })).toBe('fixed');
-    store.close();
   });
 });

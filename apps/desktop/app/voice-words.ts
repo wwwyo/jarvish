@@ -8,19 +8,15 @@ export function vocabularyFrom(body: unknown): Word[] {
   const words = (body as { words?: unknown } | null)?.words;
   if (!Array.isArray(words)) return [];
   return words.flatMap((item) => {
-    const { word, readings } = (item ?? {}) as { word?: unknown; readings?: unknown };
+    const { word, reading } = (item ?? {}) as { word?: unknown; reading?: unknown };
     if (typeof word !== 'string' || word === '') return [];
-    return [{ word, readings: strings(readings) }];
+    return [typeof reading === 'string' && reading !== '' ? { word, reading } : { word }];
   });
-}
-
-function strings(list: unknown): string[] {
-  return Array.isArray(list) ? list.filter((each): each is string => typeof each === 'string' && each !== '') : [];
 }
 
 export function heardWords(words: Word[], calling = ''): { hint: string; unheard: string[] } {
   const clean = (text: string) => text.trim() !== '' && !/[=,\r\n]/u.test(text);
-  const named = clean(calling) ? [{ word: calling, readings: [] }] : [];
+  const named: Word[] = clean(calling) ? [{ word: calling }] : [];
   let hint = '';
   const unheard: string[] = [];
   let full = false;
@@ -29,8 +25,9 @@ export function heardWords(words: Word[], calling = ''): { hint: string; unheard
       unheard.push(entry.word);
       continue;
     }
-    const ways = [...new Set(entry.readings.map((r) => r.trim()))].filter((r) => clean(r) && r !== entry.word.trim());
-    const line = ways.length > 0 ? `${entry.word.trim()}=${ways.join(',')}` : entry.word.trim();
+    const word = entry.word.trim();
+    const reading = entry.reading?.trim() ?? '';
+    const line = clean(reading) && reading !== word ? `${word}=${reading}` : word;
     const next = hint ? `${hint}\n${line}` : line;
     if (next.length > MAX_HINT_CHARS) {
       full = true;

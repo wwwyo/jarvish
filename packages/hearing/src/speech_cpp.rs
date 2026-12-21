@@ -225,13 +225,10 @@ fn keywords(vocabulary: &str) -> String {
     for line in vocabulary.lines().map(str::trim) {
         let mut parts = line.splitn(2, '=');
         let word = parts.next().unwrap_or_default().trim();
-        let readings = parts.next();
+        let reading = parts.next();
         let well_formed = !word.is_empty()
             && !word.contains(',')
-            && readings.is_none_or(|r| {
-                r.split(',')
-                    .all(|r| !r.trim().is_empty() && !r.contains('='))
-            });
+            && reading.is_none_or(|r| !r.trim().is_empty() && !r.contains([',', '=']));
         if !well_formed {
             continue;
         }
@@ -292,7 +289,7 @@ done
         let program = fake_worker("prompted", PROMPTED);
         let mut asr = SpeechCpp::new(&program, Path::new("model.gguf"), "ja").unwrap();
         let text = asr
-            .transcribe(&vec![0.1; 80_000], "Navie=ミャウ\n風土記")
+            .transcribe(&vec![0.1; 80_000], "Navie=ナビィ\n風土記")
             .unwrap();
         assert_eq!(text, "2 ja Navie、風土記。");
         asr.set_language("en").unwrap();
@@ -305,15 +302,15 @@ done
     fn haas_is_given_the_vocabulary_as_keywords() {
         let program = fake_worker("haas", HAAS);
         let mut asr = SpeechCpp::new(&program, Path::new("model.gguf"), "ja").unwrap();
-        let vocabulary = "風土記=ふどき,不動機\nbad=\nNavie";
+        let vocabulary = "風土記=ふどき\nbad=\ntwo=ふたつ,に\nNavie";
         assert_eq!(
             asr.transcribe(&[0.0; 10], vocabulary).unwrap(),
-            "1 ja 風土記=ふどき,不動機\nNavie"
+            "1 ja 風土記=ふどき\nNavie"
         );
         let live = asr.live().unwrap();
         assert_eq!(
             live.hear(&vec![0.1; LIVE_STEP]).unwrap(),
-            "1 ja 風土記=ふどき,不動機\nNavie"
+            "1 ja 風土記=ふどき\nNavie"
         );
     }
 
@@ -420,7 +417,7 @@ done
 
     #[test]
     fn keeps_only_well_formed_keywords() {
-        assert_eq!(keywords("a=b,c\n=x\nd=\ne=f,\ng,h\n i "), "a=b,c\ni");
+        assert_eq!(keywords("a=b\nj=b,c\n=x\nd=\ne=f,\ng,h\n i "), "a=b\ni");
         let long = "語".repeat(600);
         assert_eq!(keywords(&format!("{long}\n{long}\nok")), long);
     }

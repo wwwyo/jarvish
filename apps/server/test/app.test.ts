@@ -624,28 +624,25 @@ describe('the speech vocabulary from the settings window', () => {
   it('adds, fixes and removes a word, with the client token only', async () => {
     current = setup(new FakeHarness());
     expect((await send(current, 'PUT', { word: '風土記' }, { host: HOST })).status).toBe(401);
-    const added = await send(current, 'PUT', { word: '風土記', readings: ['ふどき'] });
-    expect(await added.json()).toEqual({ words: [{ word: '風土記', readings: ['ふどき'] }] });
-    await send(current, 'PUT', { word: '風土記', readings: ['フドキ'] });
+    const added = await send(current, 'PUT', { word: '風土記', reading: 'ふどき' });
+    expect(await added.json()).toEqual({ words: [{ word: '風土記', reading: 'ふどき' }] });
+    await send(current, 'PUT', { word: '風土記', reading: 'フドキ' });
     const got = await current.app.request('/vocabulary', { headers: clientHeaders() });
-    expect(await got.json()).toEqual({ words: [{ word: '風土記', readings: ['フドキ'] }] });
+    expect(await got.json()).toEqual({ words: [{ word: '風土記', reading: 'フドキ' }] });
     expect((await send(current, 'PUT', { word: 'two\nlines' })).status).toBe(400);
-    expect((await send(current, 'PUT', { word: '風土記', readings: ['不動機'] })).status).toBe(400);
+    expect((await send(current, 'PUT', { word: '風土記', reading: '不動機' })).status).toBe(400);
     expect(await (await send(current, 'DELETE', { word: '風土記' })).json()).toEqual({ words: [] });
     expect((await send(current, 'DELETE', { word: '風土記' })).status).toBe(404);
   });
 
-  it('changes a word’s spelling, keeping its readings as given', async () => {
+  it('changes a word’s spelling, keeping its reading as given', async () => {
     current = setup(new FakeHarness());
-    await send(current, 'PUT', { word: '風土期', readings: ['ふどき'] });
+    await send(current, 'PUT', { word: '風土期', reading: 'ふどき' });
     await send(current, 'PUT', { word: 'Navie' });
-    const renamed = await send(current, 'PUT', { was: '風土期', word: '風土記', readings: ['ふどき'] });
+    const renamed = await send(current, 'PUT', { was: '風土期', word: '風土記', reading: 'ふどき' });
     expect(renamed.status).toBe(200);
     expect(await renamed.json()).toEqual({
-      words: [
-        { word: 'Navie', readings: [] },
-        { word: '風土記', readings: ['ふどき'] },
-      ],
+      words: [{ word: 'Navie' }, { word: '風土記', reading: 'ふどき' }],
     });
     expect((await send(current, 'PUT', { was: 'missing', word: 'x' })).status).toBe(404);
     expect((await send(current, 'PUT', { was: '風土記', word: 'Navie' })).status).toBe(409);

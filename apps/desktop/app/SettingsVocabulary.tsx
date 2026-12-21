@@ -4,23 +4,19 @@ import { EarOff, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useMessages } from './i18n/index.ts';
-import { ChipCell, PhraseRow, PhraseTable } from './PhraseTable.tsx';
+import { PhraseRow, PhraseTable } from './PhraseTable.tsx';
 import { heardWords } from './voice-words.ts';
 import { changeVocabulary, type Connection, readAssistant, readVocabulary, type VocabularyWord } from './wrapper.ts';
 
 const MAX_WORD = 40;
-const MAX_WAYS = 20;
 const KANA = /^[ぁ-ゖァ-ヺー・]+$/u;
 
-export function readingsOf(text: string): string[] {
-  return [
-    ...new Set(
-      text
-        .split(/[,、，]+/u)
-        .map((each) => each.trim())
-        .filter((each) => each !== ''),
-    ),
-  ];
+export function isReading(text: string): boolean {
+  return text === '' || (text.length <= MAX_WORD && KANA.test(text));
+}
+
+function entry(word: string, reading: string): VocabularyWord {
+  return reading === '' ? { word } : { word, reading };
 }
 
 export function VocabularySection({ connection, shown }: { connection: Connection; shown: number }) {
@@ -29,9 +25,9 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const [word, setWord] = useState('');
-  const [readings, setReadings] = useState('');
+  const [reading, setReading] = useState('');
   const [calling, setCalling] = useState('');
-  const [rowTooMuch, setRowTooMuch] = useState<string | null>(null);
+  const [rowNotKana, setRowNotKana] = useState<string | null>(null);
 
   const changes = useRef(0);
   const reread = useCallback(() => {
@@ -57,48 +53,45 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
     if (kept) {
       changes.current += 1;
       setWords(kept);
-      setRowTooMuch(null);
+      setRowNotKana(null);
     } else reread();
     return kept !== null;
   };
-  const overLimit = (list: string[]) =>
-    list.length > MAX_WAYS || list.some((each) => each.length > MAX_WORD || !KANA.test(each));
-  const typedReadings = readingsOf(readings);
-  const tooMuch = overLimit(typedReadings);
+  const typedReading = reading.trim();
+  const notKana = !isReading(typedReading);
   const unheard = new Set(heardWords(words, calling).unheard);
   const add = async () => {
     const typed = word.trim();
-    if (saving || !typed || tooMuch) return;
-    if (await change({ put: { word: typed, readings: typedReadings } })) {
+    if (saving || !typed || notKana) return;
+    if (await change({ put: entry(typed, typedReading) })) {
       setWord('');
-      setReadings('');
+      setReading('');
     }
   };
   const onEnter = (event: { key: string; nativeEvent: { isComposing: boolean } }) => {
     if (event.key === 'Enter' && !event.nativeEvent.isComposing) void add();
   };
 
-  const keep = (entry: VocabularyWord, list: string[]) => change({ put: { ...entry, readings: list } });
-  const addTo = async (entry: VocabularyWord, typed: string[]): Promise<boolean> => {
-    const next = [...new Set([...entry.readings, ...typed])];
-    const over = overLimit(next);
-    setRowTooMuch(over ? entry.word : null);
-    return over ? false : keep(entry, next);
+  const read = async (word: string, typed: string): Promise<boolean> => {
+    const kana = isReading(typed);
+    setRowNotKana(kana ? null : word);
+    return kana && change({ put: entry(word, typed) });
   };
 
   return (
     <div className="vocabulary">
-      <PhraseTable label={t.vocabularyTitle} head={t.vocabularyWord} phrases={[t.vocabularyReadings]}>
+      <PhraseTable label={t.vocabularyTitle} head={t.vocabularyWord} phrases={[t.vocabularyReading]}>
         {words.map((each) => (
           <PhraseRow
             key={each.word}
             head={
               <span className="phrase-head phrase-head-word">
-                <WordSpelling
-                  word={each.word}
+                <CellText
+                  className="phrase-word"
+                  value={each.word}
                   label={t.vocabularyWordOf(each.word)}
                   disabled={saving}
-                  onRename={(typed) => change({ put: { ...each, word: typed }, was: each.word })}
+                  onCommit={(typed) => change({ put: { ...each, word: typed }, was: each.word })}
                 />
                 {unheard.has(each.word) ? (
                   <span
@@ -123,21 +116,14 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
               </span>
             }
             cells={[
-              <ChipCell
-                key="readings"
-                chips={each.readings.map((text) => ({ text }))}
-                placeholder={t.vocabularyAddReading}
-                addLabel={t.vocabularyAddReadingTo(each.word)}
-                removeLabel={t.vocabularyRemove}
+              <CellText
+                key="reading"
+                className="phrase-reading"
+                value={each.reading ?? ''}
+                label={t.vocabularyReadingOf(each.word)}
                 disabled={saving}
-                split={readingsOf}
-                onAdd={(typed) => addTo(each, typed)}
-                onRemove={(text) =>
-                  void keep(
-                    each,
-                    each.readings.filter((other) => other !== text),
-                  )
-                }
+                canEmpty
+                onCommit={(typed) => read(each.word, typed)}
               />,
             ]}
           />
@@ -157,11 +143,12 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
           <td>
             <span className="chip-add chip-add-wide">
               <Input
-                value={readings}
-                placeholder={t.vocabularyReadings}
-                aria-label={t.vocabularyReadings}
+                value={reading}
+                maxLength={MAX_WORD}
+                placeholder={t.vocabularyReading}
+                aria-label={t.vocabularyReading}
                 disabled={saving}
-                onChange={(event) => setReadings(event.currentTarget.value)}
+                onChange={(event) => setReading(event.currentTarget.value)}
                 onKeyDown={onEnter}
               />
               <Button
@@ -169,7 +156,7 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
                 className="chip-add-button"
                 aria-label={t.vocabularyAdd}
                 title={t.vocabularyAdd}
-                disabled={saving || word.trim() === '' || tooMuch}
+                disabled={saving || word.trim() === '' || notKana}
                 onClick={() => void add()}
               >
                 <Plus size={13} aria-hidden />
@@ -178,9 +165,9 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
           </td>
         </tr>
       </PhraseTable>
-      {tooMuch || rowTooMuch !== null ? (
+      {notKana || rowNotKana !== null ? (
         <p className="error" role="status">
-          {t.vocabularyTooMuch(MAX_WAYS, MAX_WORD)}
+          {t.vocabularyNotKana(MAX_WORD)}
         </p>
       ) : null}
       {failed ? (
@@ -192,32 +179,36 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
   );
 }
 
-function WordSpelling({
-  word,
+function CellText({
+  className,
+  value,
   label,
   disabled,
-  onRename,
+  canEmpty = false,
+  onCommit,
 }: {
-  word: string;
+  className: string;
+  value: string;
   label: string;
   disabled: boolean;
-  onRename: (typed: string) => Promise<boolean>;
+  canEmpty?: boolean;
+  onCommit: (typed: string) => Promise<boolean>;
 }) {
-  const [text, setText] = useState(word);
+  const [text, setText] = useState(value);
   const putBack = useRef(false);
-  useEffect(() => setText(word), [word]);
+  useEffect(() => setText(value), [value]);
   const done = async () => {
     if (putBack.current) {
       putBack.current = false;
-      return setText(word);
+      return setText(value);
     }
     const typed = text.trim();
-    if (!typed || typed === word) return setText(word);
-    if (!(await onRename(typed))) setText(word);
+    if ((!typed && !canEmpty) || typed === value) return setText(value);
+    if (!(await onCommit(typed))) setText(value);
   };
   return (
     <Input
-      className="phrase-word"
+      className={className}
       value={text}
       maxLength={MAX_WORD}
       aria-label={label}

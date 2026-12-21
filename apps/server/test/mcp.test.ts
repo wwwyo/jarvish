@@ -517,17 +517,17 @@ describe("Navie's own MCP servers", () => {
           name: 'vocabulary_set',
           arguments: {
             word: ' 風土記 ',
-            readings: ['ふどき', 'フドキ', 'ふどき'],
+            reading: 'ふどき',
           },
         }),
       ),
-    ).toBe('Fixed "風土記": its readings are now only the ones given.');
+    ).toBe('Replaced the entry for "風土記" with the one given.');
     expect(textOf(await client.callTool({ name: 'vocabulary_list', arguments: {} }))).toBe(
-      '風土記 | readings: ふどき, フドキ\nNavie',
+      '風土記 | reading: ふどき\nNavie',
     );
     const notKana = await client.callTool({
       name: 'vocabulary_set',
-      arguments: { word: '風土記', readings: ['不動機'] },
+      arguments: { word: '風土記', reading: '不動機' },
     });
     expect(notKana.isError).toBe(true);
 
@@ -541,7 +541,7 @@ describe("Navie's own MCP servers", () => {
 
     const response = await s.app.request('/vocabulary', { headers: clientHeaders() });
     expect(await response.json()).toEqual({
-      words: [{ word: '風土記', readings: ['ふどき', 'フドキ'] }],
+      words: [{ word: '風土記', reading: 'ふどき' }],
     });
     const refused = await s.app.request('/vocabulary', { headers: { host: HOST } });
     expect(refused.status).toBe(401);
@@ -549,28 +549,23 @@ describe("Navie's own MCP servers", () => {
 
   it('renames a word in the vocabulary, keeping only what is given', async () => {
     const { s, client } = await started();
-    s.store.setWord('ミャウ', ['みゃう']);
-    s.store.setWord('風土記', []);
+    s.store.setWord({ word: 'ナビ', reading: 'なび' });
+    s.store.setWord({ word: '風土記' });
     const rename = (args: Record<string, unknown>) => client.callTool({ name: 'vocabulary_set', arguments: args });
-    expect(textOf(await rename({ word: 'Navie', was: 'ミャウ', readings: ['ミャウ'] }))).toBe(
-      'Renamed "ミャウ" to "Navie".',
-    );
+    expect(textOf(await rename({ word: 'Navie', was: 'ナビ', reading: 'ナビィ' }))).toBe('Renamed "ナビ" to "Navie".');
     expect((await rename({ word: 'X', was: 'ない' })).isError).toBe(true);
     expect((await rename({ word: '風土記', was: 'Navie' })).isError).toBe(true);
-    expect(s.store.words()).toEqual([
-      { word: '風土記', readings: [] },
-      { word: 'Navie', readings: ['ミャウ'] },
-    ]);
+    expect(s.store.words()).toEqual([{ word: '風土記' }, { word: 'Navie', reading: 'ナビィ' }]);
   });
 
   it('keeps the vocabulary to its limit', async () => {
     const { s, client } = await started();
-    for (let i = 0; i < MAX_WORDS; i++) s.store.setWord(`w${i}`, []);
+    for (let i = 0; i < MAX_WORDS; i++) s.store.setWord({ word: `w${i}` });
     const full = await client.callTool({ name: 'vocabulary_set', arguments: { word: '新しい' } });
     expect(full.isError).toBe(true);
     const changed = await client.callTool({
       name: 'vocabulary_set',
-      arguments: { word: 'w0', readings: ['だぶりゅー'] },
+      arguments: { word: 'w0', reading: 'だぶりゅー' },
     });
     expect(changed.isError).toBeFalsy();
   });

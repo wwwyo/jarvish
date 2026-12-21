@@ -3,18 +3,17 @@ import { z } from 'zod';
 
 export interface VocabularyWord {
   word: string;
-  readings: string[];
+  reading?: string;
 }
 
 export interface VocabularyStore {
   words(): VocabularyWord[];
-  setWord(word: string, readings: string[]): void;
+  setWord(entry: VocabularyWord): void;
   removeWord(word: string): boolean;
 }
 
 export const MAX_WORDS = 200;
 const MAX_WORD = 40;
-export const MAX_WAYS = 20;
 
 const KANA = /^[ぁ-ゖァ-ヺー・]+$/u;
 
@@ -31,7 +30,7 @@ const oneLine = (max: number) =>
     .regex(/^[^\r\n\t]*$/, 'one line');
 const setInput = z.object({
   word: oneLine(MAX_WORD),
-  readings: z.array(oneLine(MAX_WORD).regex(KANA, 'kana')).max(MAX_WAYS).optional(),
+  reading: oneLine(MAX_WORD).regex(KANA, 'kana').optional(),
 });
 const removeInput = z.object({ word: oneLine(MAX_WORD) });
 
@@ -40,11 +39,10 @@ export type NotKept = 'bad-word' | 'full';
 export function keepWord(store: VocabularyStore, input: unknown): 'added' | 'fixed' | NotKept {
   const parsed = setInput.safeParse(input);
   if (!parsed.success) return 'bad-word';
-  const { word } = parsed.data;
-  const readings = [...new Set(parsed.data.readings ?? [])].filter((reading) => reading !== word);
+  const { word, reading } = parsed.data;
   const known = store.words().some((entry) => entry.word === word);
   if (!known && store.words().length >= MAX_WORDS) return 'full';
-  store.setWord(word, readings);
+  store.setWord(reading === undefined || reading === word ? { word } : { word, reading });
   return known ? 'fixed' : 'added';
 }
 
@@ -90,7 +88,7 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
       description: 'Adds a word speech-to-text should get right, or replaces the entry for it.',
       inputSchema: {
         word: z.string().describe('The right spelling'),
-        readings: z.array(z.string()).optional().describe('How it is said, in kana, when not as written'),
+        reading: z.string().optional().describe('The one right way to say it, in kana'),
         was: z.string().optional().describe('The word it replaces, to rename one'),
       },
     },
@@ -101,7 +99,7 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
       if (kept === 'renamed') return text(`Renamed "${input.was?.trim()}" to "${input.word.trim()}".`);
       if (kept === 'bad-word') {
         return failed(
-          `Give the word and each reading as one line of 1 to ${MAX_WORD} characters, each reading in hiragana or katakana only, and at most ${MAX_WAYS} readings.`,
+          `Give the word and its reading as one line of 1 to ${MAX_WORD} characters each, the reading in hiragana or katakana only.`,
         );
       }
       if (kept === 'full') {
@@ -110,7 +108,7 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
         );
       }
       const word = String((input as { word: string }).word).trim();
-      return text(kept === 'fixed' ? `Fixed "${word}": its readings are now only the ones given.` : `Added "${word}".`);
+      return text(kept === 'fixed' ? `Replaced the entry for "${word}" with the one given.` : `Added "${word}".`);
     },
   );
 
@@ -132,7 +130,7 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
 }
 
 function describe(entry: VocabularyWord): string {
-  return entry.readings.length > 0 ? `${entry.word} | readings: ${entry.readings.join(', ')}` : entry.word;
+  return entry.reading === undefined ? entry.word : `${entry.word} | reading: ${entry.reading}`;
 }
 
 function text(message: string) {
