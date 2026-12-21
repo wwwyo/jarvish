@@ -41,7 +41,12 @@ jarvish/
 │   ├── permission-mode.ts  Claude Code's permission modes the owner can pick (auto by default)
 │   ├── app-settings.ts  The settings whose values live in the app (transcription model, opening at login) and the panel's calls for them
 │   ├── storage-keys.ts  The keys the app keeps in its webview storage (apps/desktop/app/storage.ts)
-│   └── desktop.json     The app's name and id, and where its data lives
+│   ├── effort.ts        The efforts the owner can pick for the model
+│   ├── header-value.ts  The `${NAME}` form that puts a secret into an MCP server's header, and the header names allowed
+│   ├── work.ts          Navie's work (imports and dreaming): its states and events, folded into a list
+│   ├── transcription-eval.ts  The transcription test's sets and runs, and how a run is scored
+│   ├── desktop.ts       desktop.json's values, named for the code that uses them
+│   └── desktop.json     The app's name and id, its port, windows and events, and where its data lives
 ├── design.md            The app's tokens (colors, type, spacing, glass): apps/desktop/app/styles.css opens with its CSS blocks word for word, and every other color in it is one of them (apps/desktop/test/styles.test.ts)
 ├── .agents/skills/      Skills for agents working here; those Navie ships go in with the owner's skills (apps/server/shipped-skills.ts)
 ├── scripts/sidecars.ts  What Navie.app ships beside its program (apps/desktop/src-tauri/binaries/): the server as one executable, navie-server (bun build --compile), Claude Code, Cua Driver (downloaded at a pinned version and checked against its SHA-256), speech.cpp and FluidAudio's worker
