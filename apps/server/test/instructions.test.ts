@@ -27,6 +27,12 @@ describe('the built-in instructions', () => {
     expect(BASE_INSTRUCTIONS).not.toContain('why a step was stopped');
   });
 
+  it('guide the user through what they ask how to do, looking it up before ever saying it is unknown', () => {
+    expect(BASE_INSTRUCTIONS).toContain('guide them through doing it themselves');
+    expect(BASE_INSTRUCTIONS).toContain('look it up in its official documentation');
+    expect(BASE_INSTRUCTIONS).toContain("Never answer that you don't know where\nsomething is");
+  });
+
   it('answer one meaning of the words, without what-ifs about another', () => {
     expect(BASE_INSTRUCTIONS).toContain('answer the likeliest meaning alone');
     expect(BASE_INSTRUCTIONS).toContain('never add what you would say had they meant something else, how\nyou took');
