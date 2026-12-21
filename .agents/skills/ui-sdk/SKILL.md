@@ -1,13 +1,13 @@
 ---
 name: ui-sdk
-description: How to build apps/desktop/app/ with UI SDK (@ui-sdk/react and @ui-sdk/core, version 0.1.0-beta.24). Use it when changing apps/desktop/app/ code that uses @ui-sdk/*. Covers where its reference lives, how components are imported and styled, and the rules it keeps.
+description: How to build apps/desktop/app/ with UI SDK (@ui-sdk/react and @ui-sdk/core, version 0.1.0-beta.25). Use it when changing apps/desktop/app/ code that uses @ui-sdk/*. Covers where its reference lives, how components are imported and styled, and the rules it keeps.
 ---
 
 # UI SDK
 
 UI SDK (from vercel-labs/ui) is a library of UI behaviors: keyboard navigation, focus, selection, popups and the ARIA they need. `@ui-sdk/core` holds the behaviors and `@ui-sdk/react` renders them as React components. They render no styles of their own; `@ui-sdk/core/web.css` gives them a default look, which `apps/desktop/app/styles.css` themes.
 
-This skill is written for version **0.1.0-beta.24**. The library is in beta and changes between versions: where the installed types or docs disagree with this page, they win.
+This skill is written for version **0.1.0-beta.25**. The library is in beta and changes between versions: where the installed types or docs disagree with this page, they win.
 
 Frames are plain HTML, CSS and JavaScript and use no UI SDK. Only `apps/desktop/app/` uses it.
 
