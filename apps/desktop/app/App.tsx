@@ -29,7 +29,7 @@ import { glassPane, opensOnClick, signalOf, type SignalState } from './notch.ts'
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Onboarding } from './Onboarding.tsx';
-import { ReplyCard, type ReplyFrames, ReplyParts } from './ReplyCard.tsx';
+import { ReplyCard, type ReplyFrames, ReplyParts, replyStayMs } from './ReplyCard.tsx';
 import { answerSelectionCall } from './selection.ts';
 import { answerAppSetting, NATIVE_SIDE, settingsChanged } from './settings.ts';
 import { SignIn } from './SignIn.tsx';
@@ -686,7 +686,11 @@ export function App() {
         <span className="notch-ear" data-side="right" aria-hidden />
       </div>
       {reply && !shown && reply.id !== goneReply ? (
-        <SwipeAway key={reply.id} onAway={() => setGoneReply(reply.id)}>
+        <SwipeAway
+          key={reply.id}
+          awayAfterMs={busy && reply.turnId === state.turnId ? null : replyStayMs(reply)}
+          onAway={() => setGoneReply(reply.id)}
+        >
           <ReplyCard
             reply={reply}
             answering={busy && reply.turnId === state.turnId}
