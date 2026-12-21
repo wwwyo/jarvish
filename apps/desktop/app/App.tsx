@@ -1,5 +1,5 @@
 import type { LiveEvent } from '@navie/server/events.ts';
-import { EVENTS } from '@navie/shared/desktop.ts';
+import { EVENTS, MICROPHONE_KEY } from '@navie/shared/desktop.ts';
 import { type Looking, LOOKING_AT_NOTHING } from '@navie/shared/edge-card.ts';
 import { type SentImage, thumbUrl } from '@navie/shared/images.ts';
 import { listen } from '@tauri-apps/api/event';
@@ -240,6 +240,11 @@ export function App() {
   });
   voiceEvent.current = voice.onEvent;
   voiceLive.current = voice.onLive;
+  const { toggleMuted } = voice;
+  useEffect(() => {
+    const stop = listen(EVENTS.microphoneKey, toggleMuted);
+    return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
+  }, [toggleMuted]);
 
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
@@ -783,7 +788,7 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
         className="notch-control"
         aria-pressed={voice.muted}
         aria-label={voice.muted ? t.unmute : t.mute}
-        title={voice.muted ? t.unmute : t.mute}
+        title={`${voice.muted ? t.unmute : t.mute} (${MICROPHONE_KEY.label})`}
         data-muted={voice.muted ? '' : undefined}
         onClick={(event) => {
           event.stopPropagation();

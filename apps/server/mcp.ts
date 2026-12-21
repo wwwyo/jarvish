@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import { MICROPHONE_KEY } from '@navie/shared/desktop.ts';
 
 import type { Always } from './always.ts';
 import type { AppBridge } from './app-calls.ts';
@@ -229,7 +230,7 @@ function registerConversationTools(server: McpServer, { conversations, works }: 
             type: 'text' as const,
             text:
               listening > 0
-                ? 'The microphone mutes once this reply ends. Only the user can unmute it, with the microphone button.'
+                ? `The microphone mutes once this reply ends. Only the user can unmute it, with the microphone button or ${MICROPHONE_KEY.label}.`
                 : 'Could not mute: no screen is connected.',
           },
         ],

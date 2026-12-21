@@ -51,6 +51,7 @@ export interface VoiceControls {
   onEvent: (event: StoredEvent) => void;
   onLive: (event: LiveEvent) => void;
   setMuted: (muted: boolean) => void;
+  toggleMuted: () => void;
 }
 
 export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
@@ -377,6 +378,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       store('jarvis-muted', muted ? 'yes' : 'no');
       setVoice((now) => ({ ...now, muted, ...(muted ? {} : { state: 'joining' as const }) }));
     },
+    toggleMuted: () => controls.setMuted(!mutedNow.current),
   }).current;
   return { ...voice, level, onEvent, onLive, ...controls };
 }
