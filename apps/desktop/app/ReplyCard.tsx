@@ -15,6 +15,14 @@ export interface ReplyFrames {
 }
 
 const FOOT_SLACK = 24;
+const STAY_MIN_MS = 8_000;
+const STAY_MAX_MS = 45_000;
+const READ_MS_PER_CHAR = 80;
+
+export function replyStayMs(reply: Pick<Reply, 'parts'>): number {
+  const read = reply.parts.reduce((chars, part) => chars + (part.type === 'frame' ? 0 : part.text.length), 0);
+  return Math.min(STAY_MAX_MS, STAY_MIN_MS + read * READ_MS_PER_CHAR);
+}
 
 export function nearFoot(box: { scrollHeight: number; clientHeight: number; scrollTop: number }): boolean {
   return box.scrollHeight - box.clientHeight - box.scrollTop < FOOT_SLACK;

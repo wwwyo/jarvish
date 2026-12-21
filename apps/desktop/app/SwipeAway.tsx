@@ -29,7 +29,15 @@ function scrollBoxes(from: EventTarget | null): ScrollBox[] {
   return boxes;
 }
 
-export function SwipeAway({ onAway, children }: { onAway: () => void; children: ReactNode }) {
+export function SwipeAway({
+  onAway,
+  awayAfterMs = null,
+  children,
+}: {
+  onAway: () => void;
+  awayAfterMs?: number | null;
+  children: ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [look, setLook] = useState<{ phase: Phase; offset: number; height: number }>({
     phase: 'still',
@@ -41,6 +49,9 @@ export function SwipeAway({ onAway, children }: { onAway: () => void; children: 
   const away = useRef(onAway);
   away.current = onAway;
   const gone = phase === 'away';
+  const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const held = pointed || focused || phase !== 'still';
 
   useEffect(() => {
     if (!gone) return;
@@ -52,6 +63,15 @@ export function SwipeAway({ onAway, children }: { onAway: () => void; children: 
 
   const height = () => box.current?.getBoundingClientRect().height || 1;
   const show = (next: Phase, offset: number) => setLook({ phase: next, offset, height: height() });
+  const leave = () => show('away', -(height() + AWAY_PAST));
+  const leaveNow = useRef(leave);
+  leaveNow.current = leave;
+
+  useEffect(() => {
+    if (awayAfterMs === null || held) return;
+    const timer = setTimeout(() => leaveNow.current(), awayAfterMs);
+    return () => clearTimeout(timer);
+  }, [awayAfterMs, held]);
 
   useEffect(() => {
     const element = box.current;
@@ -64,7 +84,7 @@ export function SwipeAway({ onAway, children }: { onAway: () => void; children: 
         gesture.current = null;
         if (current.scrolls) return;
         const result = current.swipe.end(height());
-        if (result === 'away') show('away', -(height() + AWAY_PAST));
+        if (result === 'away') leave();
         else if (result === 'back') show('back', 0);
       }, SWIPE_QUIET_MS);
       gesture.current = current;
@@ -95,6 +115,12 @@ export function SwipeAway({ onAway, children }: { onAway: () => void; children: 
       className="swipe-away"
       data-phase={phase}
       style={style}
+      onPointerEnter={() => setPointed(true)}
+      onPointerLeave={() => setPointed(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}
       onTransitionEnd={(event) => {
         if (event.target === event.currentTarget && phase === 'back') setLook((was) => ({ ...was, phase: 'still' }));
       }}
