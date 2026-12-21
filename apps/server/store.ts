@@ -7,7 +7,7 @@ import type { NavieEvent, PastAction, StoredEvent } from './events.ts';
 import type { Extensions, ExtensionsStore, McpServerEntry, Skill } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
 import type { KeptSecret } from './secrets.ts';
-import { isKana, MAX_WAYS, type VocabularyStore, type VocabularyWord } from './vocabulary.ts';
+import { isKana, type VocabularyStore, type VocabularyWord } from './vocabulary.ts';
 
 const MIGRATIONS: readonly string[] = [
   `UPDATE events SET data = json_set(json_remove(data, '$.window'), '$.space', json_extract(data, '$.window'))
@@ -82,7 +82,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       );
       CREATE TABLE IF NOT EXISTS vocabulary (
         word TEXT PRIMARY KEY,
-        readings TEXT NOT NULL DEFAULT '[]',
+        reading TEXT,
         updated_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS extensions (
@@ -120,7 +120,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
         created_at TEXT NOT NULL
       );
     `);
-    this.#foldMistakes();
+    this.#keepOneReading();
     this.#migrate();
   }
 
@@ -139,22 +139,24 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     }
   }
 
-  #foldMistakes(): void {
+  #keepOneReading(): void {
     const columns = this.#db.prepare('PRAGMA table_info(vocabulary)').all() as { name: string }[];
-    const mistakes = columns.some((column) => column.name === 'mistakes');
+    if (!columns.some((column) => column.name === 'readings')) return;
     this.#db.exec('BEGIN');
     try {
-      const rows = this.#db
-        .prepare(`SELECT word, readings, ${mistakes ? 'mistakes' : "'[]' AS mistakes"} FROM vocabulary`)
-        .all() as { word: string; readings: string; mistakes: string }[];
-      const update = this.#db.prepare('UPDATE vocabulary SET readings = ? WHERE word = ?');
+      this.#db.exec('ALTER TABLE vocabulary ADD COLUMN reading TEXT');
+      const rows = this.#db.prepare('SELECT word, readings FROM vocabulary').all() as {
+        word: string;
+        readings: string;
+      }[];
+      const update = this.#db.prepare('UPDATE vocabulary SET reading = ? WHERE word = ?');
       for (const row of rows) {
-        const ways = [...stringList(row.readings), ...stringList(row.mistakes)];
-        const readings = [...new Set(ways.filter((way) => isKana(way) && way !== row.word))].slice(0, MAX_WAYS);
-        const kept = JSON.stringify(readings);
-        if (kept !== row.readings) update.run(kept, row.word);
+        const reading = stringList(row.readings).find((way) => isKana(way) && way !== row.word);
+        if (reading !== undefined) update.run(reading, row.word);
       }
-      if (mistakes) this.#db.exec('ALTER TABLE vocabulary DROP COLUMN mistakes');
+      this.#db.exec('ALTER TABLE vocabulary DROP COLUMN readings');
+      if (columns.some((column) => column.name === 'mistakes'))
+        this.#db.exec('ALTER TABLE vocabulary DROP COLUMN mistakes');
       this.#db.exec('COMMIT');
     } catch (error) {
       this.#db.exec('ROLLBACK');
@@ -308,19 +310,19 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
   }
 
   words(): VocabularyWord[] {
-    const rows = this.#db.prepare('SELECT word, readings FROM vocabulary ORDER BY rowid').all() as {
+    const rows = this.#db.prepare('SELECT word, reading FROM vocabulary ORDER BY rowid').all() as {
       word: string;
-      readings: string;
+      reading: string | null;
     }[];
-    return rows.map((row) => ({ word: row.word, readings: stringList(row.readings) }));
+    return rows.map((row) => (row.reading === null ? { word: row.word } : { word: row.word, reading: row.reading }));
   }
 
-  setWord(word: string, readings: string[]): void {
+  setWord({ word, reading }: VocabularyWord): void {
     this.#db
       .prepare(
-        'INSERT INTO vocabulary (word, readings, updated_at) VALUES (?, ?, ?) ON CONFLICT(word) DO UPDATE SET readings = excluded.readings, updated_at = excluded.updated_at',
+        'INSERT INTO vocabulary (word, reading, updated_at) VALUES (?, ?, ?) ON CONFLICT(word) DO UPDATE SET reading = excluded.reading, updated_at = excluded.updated_at',
       )
-      .run(word, JSON.stringify(readings), new Date().toISOString());
+      .run(word, reading ?? null, new Date().toISOString());
   }
 
   removeWord(word: string): boolean {

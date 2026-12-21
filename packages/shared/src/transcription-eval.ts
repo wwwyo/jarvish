@@ -1,6 +1,6 @@
 export interface Word {
   word: string;
-  readings: string[];
+  reading?: string;
 }
 
 export const EVAL_SOURCES = ['jarvis', 'claude-code'] as const;

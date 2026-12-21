@@ -34,6 +34,6 @@ The user's MCP servers are the ones in Navie (`extensions_list`, or the settings
 
 ## Speech vocabulary
 
-- `word` is the right spelling (風土記, PRD, Navie). `readings` is how it is said, in kana, for a word not said as written (ふどき, ピーアールディー, ミャウ). Fill the readings yourself; do not ask the user for them.
+- `word` is the right spelling (風土記, PRD, Navie). `reading` is the one right way to say it, in kana, for a word whose spelling does not settle how it is said (ふどき, ピーアールディー, ナビィ). It is never a mishearing or another way some people say it. Fill it yourself; do not ask the user for it.
 - When the user asks you to remember a word, add it with `vocabulary_set`. The recognizer writes the word when the sound fits.
-- `vocabulary_set` replaces an entry already there, so pass every reading again when fixing one. To rename an entry, pass the old word as `was`.
+- `vocabulary_set` replaces an entry already there, so pass the reading again when fixing one. To rename an entry, pass the old word as `was`.
