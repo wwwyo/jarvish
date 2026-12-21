@@ -19,6 +19,7 @@ hearing = { path = "../../../packages/hearing", features = ["onnx", "speech-cpp"
 sha2 = "=0.11.1"
 # Requests from the windows to the wrapper go through here, so they share no browser connection pool.
 reqwest = { version = "=0.13.5", default-features = false }
+tauri-plugin-global-shortcut = "=2.4.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 hearing = { path = "../../../packages/hearing", features = ["apple-speech", "speech-cpp"] }

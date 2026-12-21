@@ -29,6 +29,7 @@ mod link;
 mod listen;
 mod login;
 mod looking;
+mod microphone_key;
 mod notch;
 mod one_window;
 mod pointing;
@@ -484,7 +485,9 @@ fn main() {
     // as a bar on every window, the panel too, so there is none.
     let builder = tauri::Builder::default().on_menu_event(app_menu::on_event);
     #[cfg(target_os = "macos")]
-    let builder = builder.menu(app_menu::build);
+    let builder = builder
+        .menu(app_menu::build)
+        .plugin(microphone_key::plugin());
     let app = builder
         .register_uri_scheme_protocol("frame", |_context, _request| {
             Response::builder()
@@ -572,6 +575,8 @@ fn main() {
             edge::watch_edges(app.handle().clone());
             hover::watch_pointer(app.handle().clone());
             login::follow_the_app();
+            #[cfg(target_os = "macos")]
+            microphone_key::hold(app.handle());
             if !listening(port()) {
                 match start_wrapper() {
                     Ok(child) => {

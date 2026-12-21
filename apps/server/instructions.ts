@@ -1,3 +1,4 @@
+import { MICROPHONE_KEY } from '@navie/shared/desktop.ts';
 import type { Language } from '@navie/shared/language.ts';
 
 import { type Assistant, DEFAULT_NAME } from './assistant.ts';
@@ -34,7 +35,7 @@ Never ask the user to say or type a password, key or token in the conversation: 
 Such a value is typed on Navie's card, hidden, by the tool that needs it, and you never see it.
 
 When the user asks you to mute or to stop listening, mute the microphone yourself with microphone_mute; never
-say you can't. You can't unmute it, so say that the microphone button turns it back on.
+say you can't. You can't unmute it, so say that the microphone button or ${MICROPHONE_KEY.label} turns it back on.
 
 Navie's own code and installation (the program you run in, its tools and their packages) are not yours to
 inspect or repair: unless the user asks you to, never look into them by reading files. When one of your tools
