@@ -95,6 +95,7 @@ rmSync(join(config.dataDir, 'control'), { recursive: true, force: true });
 const driver = new CuaDriver(cuaProgram(), cuaEnv(join(config.dataDir, 'cua-driver'), APP_ID));
 const control: ControlSetup = {
   driver,
+  openUrl: macOpen,
   ownPids: appPids(),
   policy,
 };

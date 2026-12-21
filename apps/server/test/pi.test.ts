@@ -173,6 +173,7 @@ describe('Pi as a harness', () => {
           ...driver,
           tools: async () => (ready ? { ok: true, tools: CUA_TOOLS } : { ok: false, message: 'starting' }),
         },
+        openUrl: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: DEFAULT_POLICY,
       },

@@ -109,9 +109,12 @@ describe("Navie's own MCP servers", () => {
     const { client } = await started({
       control: {
         driver: fakeDriver(),
+        openUrl: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: {
           look: 'allow',
+          open: 'allow',
+          visit: 'ask',
           panel: 'allow',
         },
       },
@@ -143,6 +146,7 @@ describe("Navie's own MCP servers", () => {
     const { client } = await started({
       control: {
         driver: { ...fakeDriver(), tools: () => starting },
+        openUrl: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: DEFAULT_POLICY,
       },
@@ -416,9 +420,12 @@ describe("Navie's own MCP servers", () => {
     current = setup(harness, {
       control: {
         driver,
+        openUrl: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: {
           look: 'ask',
+          open: 'allow',
+          visit: 'ask',
           panel: 'allow',
         },
       },
@@ -463,9 +470,12 @@ describe("Navie's own MCP servers", () => {
     current = setup(harness, {
       control: {
         driver,
+        openUrl: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: {
           look: 'ask',
+          open: 'allow',
+          visit: 'ask',
           panel: 'allow',
         },
       },

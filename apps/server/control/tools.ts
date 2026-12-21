@@ -6,11 +6,13 @@ import type { NoticeKind } from '../events.ts';
 import type { Words } from '../words/index.ts';
 import { FORBIDDEN, NOT_PASSED, type Rule } from './control.ts';
 import type { Driver, DriverAnswer, DriverContent, DriverTools } from './cua.ts';
+import type { CliResult } from './open.ts';
 import type { Policy } from './policy.ts';
 import { lookedAt, type Snapshot, titleOf } from './snapshot.ts';
 
 export interface ControlSetup {
   driver: Driver;
+  openUrl(url: string, app?: string): Promise<CliResult>;
   ownPids: readonly number[];
   policy: Policy;
 }
@@ -38,6 +40,7 @@ type Content = { type: 'text'; text: string } | { type: 'image'; data: string; m
 type ToolResult = { content: Content[]; isError?: boolean };
 
 export const POINTER_TOOL = 'get_pointer';
+export const OPEN_URL_TOOL = 'open_url';
 export const DRIVER_SESSION = 'navie';
 export const PROVISIONAL = 'navie/provisional';
 export const NOTHING_SEEN =
@@ -51,6 +54,7 @@ const MAX_RESULT = 40_000;
 const ARGUMENT_MAX = 60;
 const OWN_APP = [APP_NAME, APP_ID].map((name) => name.toLowerCase());
 const OWN_WINDOWS = "Navie's own windows cannot be read. Name another app.";
+const NOT_WEB = 'Only http and https URLs can be opened.';
 const UNCHECKED_WINDOW =
   'Nothing was read: Navie could not check that the window named is not one of its own. Try again in a moment.';
 const WHOLE_DESKTOP =
@@ -110,8 +114,29 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     );
   }
 
+  server.registerTool(
+    OPEN_URL_TOOL,
+    {
+      title: 'Show the user a page',
+      description: "Opens a URL for the user to see, in their default browser or the app given (macOS's open).",
+      inputSchema: {
+        url: z.string().url().max(2000),
+        app: appName.optional().describe('Name or bundle ID'),
+      },
+    },
+    async (args) => {
+      if (!deps.passed(OPEN_URL_TOOL, args)) return failure(NOT_PASSED);
+      const opened = await deps.openUrl(args.url, args.app);
+      return opened.ok
+        ? success(clip(JSON.stringify(opened.data ?? null)))
+        : failure(`${opened.code}: ${opened.message}`);
+    },
+  );
+
   if (deps.look) registerPointer(server, deps.look, deps.passed);
 }
+
+const appName = z.string().regex(/^[^\s-][^\n]{0,99}$/);
 
 export async function controlRule(
   tool: string,
@@ -119,6 +144,7 @@ export async function controlRule(
   context: RuleContext,
 ): Promise<Rule | null> {
   if (tool === POINTER_TOOL) return lookRule(context);
+  if (tool === OPEN_URL_TOOL) return openRule(input, context);
   return tool in DRIVER_TOOLS ? driverRule(input, context) : null;
 }
 
@@ -135,6 +161,51 @@ async function lookRule(context: RuleContext): Promise<Rule> {
     kind: 'look',
     step: context.words().step.lookAt(window.app_name, titleOf(window)),
   };
+}
+
+function openRule(input: Record<string, unknown>, context: RuleContext): Rule {
+  const url = typeof input.url === 'string' ? input.url : '';
+  const app = typeof input.app === 'string' ? input.app : '';
+  if (!isWebUrl(url)) return refuse(NOT_WEB);
+  if (isOwn(app)) return refuse(OWN_WINDOWS);
+  const w = context.words();
+  return {
+    type: 'mac',
+    kind: isLocalUrl(url) ? 'open' : 'visit',
+    step: w.step.openUrl(app || w.step.inBrowser, url),
+    detail: commandLine('open', [...(app ? ['-a', app] : []), url]),
+  };
+}
+
+export function isWebUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
+export function isLocalUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return (
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host === '[::1]' ||
+      /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function commandLine(program: string, args: readonly string[]): string {
+  return [program, ...args.map(quoteArg)].join(' ');
+}
+
+function quoteArg(arg: string): string {
+  return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
 function driverRule(input: Record<string, unknown>, context: RuleContext): Rule {

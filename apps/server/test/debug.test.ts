@@ -491,9 +491,12 @@ describe('debug mode in the wrapper', () => {
       },
       control: {
         driver,
+        openUrl: async () => ({ ok: true, data: null }),
         ownPids: [],
         policy: {
           look: 'ask',
+          open: 'allow',
+          visit: 'ask',
           panel: 'allow',
         },
       },

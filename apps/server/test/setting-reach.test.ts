@@ -128,9 +128,12 @@ async function everything(name: 'claude-code' | 'pi' = 'claude-code') {
     },
     control: {
       driver: fakeDriver(),
+      openUrl: async () => ({ ok: true, data: null }),
       ownPids: [],
       policy: {
         look: 'allow',
+        open: 'allow',
+        visit: 'ask',
         panel: 'allow',
       },
     },
