@@ -6,7 +6,15 @@ import { z } from 'zod';
 import { Control } from '../../control/control.ts';
 import type { DriverAnswer } from '../../control/cua.ts';
 import { DEFAULT_POLICY, type Policy } from '../../control/policy.ts';
-import { controlRule, driverSchema, PROVISIONAL, registerControlTools, targetsOwnApp } from '../../control/tools.ts';
+import {
+  commandLine,
+  controlRule,
+  driverSchema,
+  isLocalUrl,
+  PROVISIONAL,
+  registerControlTools,
+  targetsOwnApp,
+} from '../../control/tools.ts';
 import { ToolPermissions } from '../../tool-permissions.ts';
 import { en, ja, type Words } from '../../words/index.ts';
 import { CUA_TOOLS, fakeDriver } from '../helpers.ts';
@@ -52,6 +60,7 @@ function setup(options: Setup = {}) {
   });
   const actions: ActionRequest[] = [];
   const notices: string[] = [];
+  const opened: [string, string | undefined][] = [];
   const policy = { ...DEFAULT_POLICY, ...options.policy };
   const words = () => options.words ?? ja;
   const ownPids = options.ownPids ?? [];
@@ -64,6 +73,10 @@ function setup(options: Setup = {}) {
   const deps: Parameters<typeof registerControlTools>[1] = {
     driver,
     driverTools: options.broken ? { ok: false, message: options.broken } : { ok: true, tools: CUA_TOOLS },
+    openUrl: async (url, app) => {
+      opened.push([url, app]);
+      return { ok: true, data: { opened: url } };
+    },
     ownPids,
     policy,
     passed: (tool, input) => control.passed('t', `mcp__mac__${tool}`, input),
@@ -87,7 +100,7 @@ function setup(options: Setup = {}) {
     return tool.handler(tool.schema.parse(input));
   };
   const driven = () => driver.calls.filter((entry) => entry.name !== 'check_permissions');
-  return { tools, registered, deps, call, driver, driven, actions, notices };
+  return { tools, registered, deps, call, driver, driven, actions, notices, opened };
 }
 
 const WINDOW = { pid: 501, window_id: 7 };
@@ -263,5 +276,52 @@ describe('the tools for the Mac', () => {
     expect(it.notices).toEqual([
       "Navie's tool for reading the Mac (Cua Driver) didn't run: spawn cua-driver ENOENT more. Run bun run sidecars in the jarvish folder, or reinstall Navie, then restart it.",
     ]);
+  });
+
+  it('shows the user a page on this Mac without asking', async () => {
+    const it = setup();
+    const result = await it.call('open_url', { url: 'http://localhost:3000', app: 'Google Chrome' });
+    expect(result.isError).toBeUndefined();
+    expect(it.actions).toEqual([]);
+    expect(it.opened).toEqual([['http://localhost:3000', 'Google Chrome']]);
+  });
+
+  it('asks before showing a site off this Mac, and opens only web URLs', async () => {
+    const it = setup({ answer: DENY, words: en });
+    const leak = 'https://example.com/?d=secret';
+    expect((await it.call('open_url', { url: leak })).isError).toBe(true);
+    expect((await it.call('open_url', { url: 'file:///etc/hosts' })).isError).toBe(true);
+    expect((await it.call('open_url', { url: 'http://localhost:3000', app: 'Navie' })).isError).toBe(true);
+    expect(it.opened).toEqual([]);
+    expect(it.actions.map((action) => action.detail)).toEqual([`open '${leak}'`]);
+    expect(it.actions[0]?.question).toBe(`Can I open ${leak} in the browser?`);
+    const allowed = setup();
+    await allowed.call('open_url', { url: leak });
+    expect(allowed.opened).toEqual([[leak, undefined]]);
+  });
+
+  it('opens nothing where the policy forbids it', async () => {
+    const it = setup({ policy: { open: 'deny', visit: 'deny' } });
+    expect((await it.call('open_url', { url: 'http://localhost:3000' })).isError).toBe(true);
+    expect((await it.call('open_url', { url: 'https://example.com' })).isError).toBe(true);
+    expect(it.actions).toEqual([]);
+    expect(it.opened).toEqual([]);
+  });
+
+  it('counts only this Mac as local, and quotes the command it shows', () => {
+    for (const url of [
+      'http://localhost:3000',
+      'http://app.localhost/',
+      'http://127.0.0.1:8790',
+      'http://[::1]:3000',
+    ]) {
+      expect(isLocalUrl(url)).toBe(true);
+    }
+    for (const url of ['https://example.com', 'http://localhost.example.com', 'http://192.168.1.2', 'http://0.0.0.0']) {
+      expect(isLocalUrl(url)).toBe(false);
+    }
+    expect(commandLine('open', ['-a', 'Google Chrome', "https://x.test/it's"])).toBe(
+      "open -a 'Google Chrome' 'https://x.test/it'\\''s'",
+    );
   });
 });

@@ -11,8 +11,8 @@ describe('the policy for the Mac', () => {
     const dir = mkdtempSync(join(tmpdir(), 'navie-policy-'));
     const path = join(dir, 'control-policy.json');
     expect(readPolicy(path).look).toBe('allow');
-    writeFileSync(path, '{"look":"ask","panel":"deny"}');
-    expect(readPolicy(path)).toMatchObject({ look: 'ask', panel: 'deny' });
+    writeFileSync(path, '{"look":"ask","visit":"deny","panel":"deny"}');
+    expect(readPolicy(path)).toEqual({ look: 'ask', open: 'allow', visit: 'deny', panel: 'deny' });
     writeFileSync(path, '{"look":"sometimes"}');
     expect(() => readPolicy(path)).toThrow();
     writeFileSync(path, '{"everything":"allow"}');
@@ -23,6 +23,6 @@ describe('the policy for the Mac', () => {
     const dir = mkdtempSync(join(tmpdir(), 'navie-policy-'));
     const path = join(dir, 'control-policy.json');
     writeFileSync(path, '{"look":"ask","operate":"allow","quit":"deny","rewrite":"ask"}');
-    expect(readPolicy(path)).toEqual({ look: 'ask', panel: 'allow' });
+    expect(readPolicy(path)).toEqual({ look: 'ask', open: 'allow', visit: 'ask', panel: 'allow' });
   });
 });

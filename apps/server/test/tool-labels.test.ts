@@ -29,6 +29,7 @@ describe('what a step is doing, in a few words', () => {
     expect(toolLabel('Read', { file_path: '/Users/me/Navie/README.md' }, en)).toBe('Read README.md');
     expect(toolLabel('mcp__notion__search', {}, en)).toBe('search of notion');
     expect(toolLabel('mcp__mac__list_windows', {}, en)).toBe("Read the Mac's screen");
+    expect(toolLabel('mcp__mac__open_url', { url: 'https://example.com/a' }, en)).toBe('Open example.com');
     expect(toolLabel('mcp__conversation__microphone_mute', {}, ja)).toBe('マイクをミュートする');
     expect(toolLabel('TodoWrite', {}, en)).toBe('Sort out what to do');
   });

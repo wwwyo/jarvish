@@ -18,6 +18,8 @@ export const en = {
     callTool: (parts: readonly string[]) =>
       parts.length > 1 ? `Use ${parts.slice(1).join(' ')} of ${parts[0]}` : `Use ${parts[0] ?? ''}`,
     readMac: "Read the Mac's screen",
+    openUrl: (where: string, url: string) => `Open ${url} in ${where}`,
+    inBrowser: 'the browser',
     lookAt: (app: string, title: string | null): string =>
       `Read ${title ? `"${title}" in ${app}` : `the ${app} window`} and see a picture of it`,
     connectServer: (name: string) => `Connect the MCP server "${name}"`,
@@ -95,6 +97,8 @@ export const en = {
     tool: (server: string, tool: string) => `${tool} of ${server}`,
     working: 'Working',
     mac: "Read the Mac's screen",
+    open: (what: string) => `Open ${what}`,
+    aPage: 'a page',
     frame: 'Check the frame',
     vocabulary: 'Tidy the vocabulary',
     settings: 'Open the settings window',

@@ -1,4 +1,5 @@
 import { connectorName, MAC_MCP, roleTool } from './control/control.ts';
+import { OPEN_URL_TOOL } from './control/tools.ts';
 import type { Words } from './words/index.ts';
 
 const DRAWS = new Set(['mcp__screen__frame_add']);
@@ -52,7 +53,7 @@ export function toolLabel(name: string, input: unknown, w: Words): string {
       return or(field('skill') || field('command'), l.useSkill, l.useSkills);
   }
   const own = roleTool(name);
-  if (own?.role === MAC_MCP) return l.mac;
+  if (own?.role === MAC_MCP) return own.tool === OPEN_URL_TOOL ? l.open(hostOf(raw('url')) || l.aPage) : l.mac;
   if (own) return navieLabel(own.tool, raw, w);
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
   if (mcp) return l.tool(connectorName(mcp[1] as string), mcp[2] as string);
