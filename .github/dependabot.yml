@@ -6,11 +6,12 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
-    ignore:
-      - dependency-name: "@ui-sdk/*"
     groups:
+      ui-sdk:
+        patterns: ["@ui-sdk/*"]
       npm:
         update-types: [minor, patch]
+        exclude-patterns: ["@ui-sdk/*"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

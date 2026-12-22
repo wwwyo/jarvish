@@ -9,6 +9,8 @@ UI SDK (from vercel-labs/ui) is a library of UI behaviors: keyboard navigation, 
 
 This skill is written for version **0.1.0-beta.25**. The library is in beta and changes between versions: where the installed types or docs disagree with this page, they win.
 
+`@ui-sdk/react` and `@ui-sdk/core` move together in Dependabot's `ui-sdk` group (`.github/dependabot.yml`). Add a commit to that PR that brings this skill to the new version.
+
 Frames are plain HTML, CSS and JavaScript and use no UI SDK. Only `apps/desktop/app/` uses it.
 
 ## The reference
