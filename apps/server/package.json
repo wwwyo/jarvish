@@ -10,7 +10,7 @@
     "@earendil-works/pi-agent-core": "1.10.0",
     "@earendil-works/pi-ai": "1.10.0",
     "@hono/node-server": "2.1.12",
-    "@lydell/node-pty": "1.2.0-beta.18",
+    "@lydell/node-pty": "1.2.0-beta.19",
     "@modelcontextprotocol/sdk": "1.32.2",
     "hono": "4.13.23",
     "zod": "4.6.7",
