@@ -4,7 +4,7 @@ jarvish runs Navie, a personal AI for one owner. What it does, how to try it and
 
 ## Story
 
-The owner points at something on their Mac's screen and asks Navie about it, by voice or by typing, and understands it, or learns how to do it themselves, from the answer and the frames it returns.
+The owner tells Navie whatever comes to mind, by voice or by typing, most of all about what is on their Mac's screen, and understands it, or learns how to do it themselves, from the answer and the frames it returns.
 
 Core actions:
 
