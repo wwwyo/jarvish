@@ -4,11 +4,11 @@ jarvish runs Navie, a personal AI for one owner. What it does, how to try it and
 
 ## Story
 
-The owner says whatever comes to mind to Navie on their Mac, by typing or by voice, and decides the next step from the answer and the frames it returns.
+The owner tells Navie whatever comes to mind, by voice or by typing, most of all about what is on their Mac's screen, and understands it, or learns how to do it themselves, from the answer and the frames it returns.
 
 Core actions:
 
-- Write or talk to Navie and get back text and frames — daily, many times
+- Ask Navie what something on the screen is, or how to do something there, and get back text and frames — daily, many times
 - Answer Navie's questions (allow a step, pick an option) by click or by voice — whenever it asks
 
 ## Setup
