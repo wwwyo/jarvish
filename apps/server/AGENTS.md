@@ -22,7 +22,7 @@ Keep these rules, which live in `memory/memory.ts`, intact.
 ## Tools and permissions
 
 - **Every MCP call passes the control.** `Control.decide` (`control/control.ts`) allows, asks on the card or denies, in the adapter's hook. A tool runs only on the grant left for those arguments. A server the control does not know is refused, and a page's or tool's own hints never skip it. Claude Code and Pi get the same servers, each under its own name. Only Claude Code also gets the claude.ai connectors.
-- **Outside MCP servers are the owner's.** Navie adds, changes or removes one only when the owner asks, and an agent working here never adds one. Navie never writes to the owner's other AI tools' settings.
+- **Navie adds, changes or removes an outside MCP server only when the owner asks.** It never writes to the owner's other AI tools' settings.
 - **Claude Code shares only the owner's login** (`claude-code/harness.ts`). None of the owner's settings, CLAUDE.md files, MCP config, skills or API-key variables reach it, only what Navie gives it and the plugins the owner picks in Navie. It may not edit the work folder's `.mcp.json` or `.claude/settings*.json`. By default it runs on the owner's subscription, for the owner only, with the claude.ai connectors behind the control. `test/claude-code.test.ts` checks the flags.
 - **The owner's Anthropic API key stays in the macOS Keychain**, as do MCP sign-ins. Claude Code reads the key itself through `apiKeyHelper`. No agent handles its value, and no test holds a real one.
 - **Navie runs no commands** (`COMMAND_TOOLS`). Its file tools stay in the work folder. When a task needs a command, Navie says so.

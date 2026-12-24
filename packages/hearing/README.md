@@ -30,7 +30,7 @@ The default is the first model on the menu that knows the language: Haas for Jap
 | --- | --- | --- | --- |
 | speech.cpp | Haas and its dialogue tune | `speech worker`, a process beside the app | yes |
 | speech.cpp | Parakeet v3 and its Japanese dialogue tune | `speech worker` | no |
-| FluidAudio | Cohere Transcribe 2.0, for comparing with Haas in the transcription test | `fluid worker` (`apps/fluid/`), the same protocol | no |
+| FluidAudio | Cohere Transcribe 2.0, for comparing with Haas in the transcription test | `fluid worker` (`apps/fluid/`), the same protocol, only on Apple silicon | no |
 | SpeechAnalyzer | Apple's, on macOS 26 | macOS, which fetches its language files the first time | no |
 
 - A worker keeps the model loaded, stays out of the app's process and is started again if it stops.
@@ -59,6 +59,6 @@ cargo test --features apple-speech -- --ignored speech_analyzer   # on a Mac wit
 
 `tests/reference/make_reference.py` writes the reference numbers from the Python side. The worker engine is tested against a fake worker, a shell script.
 
-CI does not run the real transcription models. Only a Mac can check their words and speed on Metal, SpeechAnalyzer's words, Core ML, the ONNX Runtime library inside the app, and the microphone with echo cancellation in the web view.
+CI does not run the real transcription models. Only a Mac can check their words and speed on Metal, SpeechAnalyzer's words, Core ML, the macOS ONNX Runtime library inside the app, and the microphone with echo cancellation in the web view.
 
 Third-party models and where the methods come from: [NOTICE.md](NOTICE.md).

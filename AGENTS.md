@@ -40,6 +40,7 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 - **Know only this repository.** Docs describe what jarvish is and how to run it. Do not describe or link to the wider Navie plan, other repositories or business matters. Those may point here, never the other way.
 - **Never handle secret values.** No keys in the repository, logs or tool output. Write only names and places (environment variables the owner sets).
 - **Anything published, deployed or put on DNS is changed by the owner.** Agents write the steps.
+- **Outside MCP servers are the owner's.** An agent working here never adds one.
 - **No comments in code.** `jarvish/no-comments` warns on each one, and warnings fail `bun run lint`. Say it with a name, a type, a test or a lint rule. A quirk of something outside this repository may stay, with `// oxlint-disable-next-line jarvish/no-comments` above it. Rust, CSS and YAML are not linted for it.
 - **Docs and everything the model reads are in English.** What the owner reads follows the language picked in the settings window (English or Japanese). Until the owner picks one, it is the Mac's language, or English when that is neither. Navie replies in that language, never in one guessed from what the owner says.
 
@@ -47,5 +48,5 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 
 Skills live in `.agents/skills/<name>/SKILL.md`, and `.claude/skills/<name>` links to each.
 
-- navie-screen, navie-memory, navie-settings: how Navie uses its own tools. They ship with Navie (`SHIPPED_SKILL_NAMES` in `apps/server/shipped-skills.ts`): the server puts them with the owner's skills and renews each at start until the owner rewrites it.
+- navie-screen, navie-memory, navie-settings: how Navie uses its own tools. They ship with Navie (`SHIPPED_SKILL_NAMES` in `apps/server/shipped-skills.ts`): the server puts them with the owner's skills, theirs to remove or rewrite, and at start renews each copy the owner has left as it was.
 - ui-sdk: UI SDK in `apps/desktop/app/`. It is written for the installed beta. When the version changes, update the skill from the installed docs and types.
