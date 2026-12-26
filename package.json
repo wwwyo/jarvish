@@ -19,15 +19,16 @@
     "sidecars": "bun scripts/sidecars.ts",
     "server:login": "node apps/server/login.ts",
     "typecheck": "tsc -p apps/server && tsc -p apps/desktop && tsc -p packages/shared && tsc -p tsconfig.tools.json",
-    "lint": "oxlint --deny-warnings --report-unused-disable-directives",
+    "lint:md": "bun lint -c lint/markdown.lint.config.ts '**/*.md'",
     "format": "bun fmt",
-    "check": "bun run lint && bun fmt --check",
+    "check": "bun lint --max-warnings=0 --report-unused-disable-directives && bun run lint:md && bun fmt --check",
     "test": "vitest run"
   },
   "devDependencies": {
+    "@eslint/markdown": "9.0.0",
     "@navie/shared": "workspace:*",
     "@types/node": "26.6.12",
-    "oxlint": "1.98.0",
+    "eslint": "10.17.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },

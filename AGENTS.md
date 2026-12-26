@@ -20,7 +20,7 @@ mise install
 bun install
 bun run server                   # Navie on 127.0.0.1:8790 (uses the owner's own Claude Code login)
 bun run desktop                  # the desktop app in development
-bun run check                    # oxlint + bun fmt check; bun run format writes fixes
+bun run check                    # bun lint, lint:md and bun fmt check; bun run format writes fixes
 bun run typecheck
 bun run test
 bun run build
@@ -41,7 +41,8 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 - **Never handle secret values.** No keys in the repository, logs or tool output. Write only names and places (environment variables the owner sets).
 - **Anything published, deployed or put on DNS is changed by the owner.** Agents write the steps.
 - **Outside MCP servers are the owner's.** An agent working here never adds one.
-- **No comments in code.** `jarvish/no-comments` warns on each one, and warnings fail `bun run lint`. Say it with a name, a type, a test or a lint rule. A quirk of something outside this repository may stay, with `// oxlint-disable-next-line jarvish/no-comments` above it. Rust, CSS and YAML are not linted for it.
+- **No comments in code.** `jarvish/no-comments` warns on each one, and warnings fail `bun run check`. Say it with a name, a type, a test or a lint rule. A quirk of something outside this repository may stay, with `// oxlint-disable-next-line jarvish/no-comments` above it. Rust, CSS and YAML are not linted for it.
+- **Each README.md, AGENTS.md and skill file holds at most 2,000 characters**, code blocks and URLs not counted (`bun run lint:md`). Cut what is repeated or obvious. Split a file only when it has two subjects.
 - **Docs and everything the model reads are in English.** What the owner reads follows the language picked in the settings window (English or Japanese). Until the owner picks one, it is the Mac's language, or English when that is neither. Navie replies in that language, never in one guessed from what the owner says.
 
 ## Skills

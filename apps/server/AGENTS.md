@@ -32,7 +32,7 @@ Keep these rules, which live in `memory/memory.ts`, intact.
 
 - Navie reads the Mac and never acts in other apps. The one thing it opens is a page (`open_url`), on the card unless the page is on this Mac.
 - `get_pointer` returns in one call the window under the pointer as the owner finished speaking, or the front one when the pointer is on none (`control/snapshot.ts`). The window is read only once looking is allowed and is held for that turn alone. It never takes a password field, and no tool reads Navie's own windows.
-- Cua Driver (`control/cua.ts`) stays pinned, runs inside Navie's own macOS permissions, attaches only to the owner's running Chrome, and keeps no logs, telemetry or history.
+- Cua Driver (`control/cua.ts`) stays pinned, runs inside Navie's own macOS permissions, attaches only to the owner's running Chrome, and has no update check and keeps no logs, telemetry or history.
 
 ## Settings
 

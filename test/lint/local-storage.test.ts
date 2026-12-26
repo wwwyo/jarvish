@@ -1,26 +1,20 @@
-import { RuleTester } from 'oxlint/plugins-dev';
-import { describe, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import localStorage from '../../lint/local-storage.ts';
+import { codeProblems } from './lint.ts';
 
-RuleTester.describe = describe;
-RuleTester.it = it;
+const { elsewhere } = localStorage.meta.messages;
 
-new RuleTester().run('local-storage', localStorage as never, {
-  valid: [
-    { code: 'export const kept = localStorage.getItem("jarvis-muted");', filename: '/repo/app/storage.ts' },
-    { code: 'window.addEventListener("storage", () => {});', filename: '/repo/app/Settings.tsx' },
-  ],
-  invalid: [
-    {
-      code: 'localStorage.setItem("jarvis-muted", "yes");',
-      filename: '/repo/app/use-voice.ts',
-      errors: [{ messageId: 'elsewhere' }],
-    },
-    {
-      code: 'const kept = globalThis.localStorage;',
-      filename: '/repo/app/i18n/index.ts',
-      errors: [{ messageId: 'elsewhere' }],
-    },
-  ],
+it.each([
+  ['export const kept = localStorage.getItem("jarvis-muted");', 'apps/desktop/app/storage.ts'],
+  ['window.addEventListener("storage", () => {});', 'apps/desktop/app/Settings.tsx'],
+])('allows %s in %s', (code, filename) => {
+  expect(codeProblems(code, filename)).toEqual([]);
+});
+
+it.each([
+  ['localStorage.setItem("jarvis-muted", "yes");', 'apps/desktop/app/use-voice.ts'],
+  ['export const kept = globalThis.localStorage;', 'apps/desktop/app/i18n/index.ts'],
+])('refuses %s in %s', (code, filename) => {
+  expect(codeProblems(code, filename)).toEqual([elsewhere]);
 });
