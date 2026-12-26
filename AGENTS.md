@@ -42,7 +42,7 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 - **Anything published, deployed or put on DNS is changed by the owner.** Agents write the steps.
 - **Outside MCP servers are the owner's.** An agent working here never adds one.
 - **No comments in code.** `jarvish/no-comments` warns on each one, and warnings fail `bun run check`. Say it with a name, a type, a test or a lint rule. A quirk of something outside this repository may stay, with `// oxlint-disable-next-line jarvish/no-comments` above it. Rust, CSS and YAML are not linted for it.
-- **Each README.md, AGENTS.md and skill file holds at most 2,000 characters**, code blocks and URLs not counted (`bun run lint:md`). Cut what is repeated or obvious. Split a file only when it has two subjects.
+- **Each README.md, AGENTS.md and skill file holds at most 2,000 characters**, code blocks, URLs and frontmatter not counted (`bun run lint:md`). Cut what is repeated or obvious. Split a file only when it has two subjects.
 - **Docs and everything the model reads are in English.** What the owner reads follows the language picked in the settings window (English or Japanese). Until the owner picks one, it is the Mac's language, or English when that is neither. Navie replies in that language, never in one guessed from what the owner says.
 
 ## Skills

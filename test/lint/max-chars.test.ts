@@ -15,6 +15,11 @@ describe('a Markdown file agents read', () => {
     expect(markdownProblems(`${FULL}あ`, 'README.md')).toEqual([expect.stringMatching(/^2001 characters/)]);
   });
 
+  it('leaves out the frontmatter', () => {
+    const skill = `---\nname: probe\ndescription: ${'あ'.repeat(100)}\n---\n\n${FULL}`;
+    expect(markdownProblems(skill, '.agents/skills/probe/SKILL.md')).toEqual([]);
+  });
+
   it.each(['README.md', 'AGENTS.md', 'apps/server/AGENTS.md', '.agents/skills/ui-sdk/SKILL.md'])(
     'is checked at %s',
     (filename) => {
