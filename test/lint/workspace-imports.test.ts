@@ -1,62 +1,32 @@
-import { join } from 'node:path';
-
-import { RuleTester } from 'oxlint/plugins-dev';
-import { describe, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import workspaceImports from '../../lint/workspace-imports.ts';
+import { codeProblems } from './lint.ts';
 
-RuleTester.describe = describe;
-RuleTester.it = it;
+const { appUsesApp, packageUsesApp } = workspaceImports.meta.messages;
+const desktop = 'apps/desktop/app/App.tsx';
+const server = 'apps/server/main.ts';
+const shared = 'packages/shared/src/links.ts';
 
-const root = join(import.meta.dirname, '../..');
-const desktop = join(root, 'apps/desktop/app/App.tsx');
-const server = join(root, 'apps/server/main.ts');
-const shared = join(root, 'packages/shared/src/links.ts');
+it.each([
+  ['import { saidByUser } from "@navie/shared/turn-from.ts";', desktop],
+  ['import { saidByUser } from "@navie/shared/turn-from.ts";', server],
+  ['import { readFileSync } from "node:fs";', shared],
+  ['import { ledger } from "./setting-ledger.ts";', server],
+  ['import type { LiveEvent } from "@navie/server/events.ts";', desktop],
+  ['import { links } from "../../packages/shared/src/links.ts";', 'test/links.ts'],
+])('allows %s in %s', (code, filename) => {
+  expect(codeProblems(code, filename)).toEqual([]);
+});
 
-new RuleTester().run('workspace-imports', workspaceImports as never, {
-  valid: [
-    { code: 'import { saidByUser } from "@navie/shared/turn-from.ts";', filename: desktop },
-    { code: 'import { saidByUser } from "@navie/shared/turn-from.ts";', filename: server },
-    { code: 'import { readFileSync } from "node:fs";', filename: shared },
-    { code: 'import { ledger } from "./setting-ledger.ts";', filename: server },
-    { code: 'import type { LiveEvent } from "@navie/server/events.ts";', filename: desktop },
-    { code: 'import { links } from "../../packages/shared/src/links.ts";', filename: join(root, 'test/links.ts') },
-  ],
-  invalid: [
-    {
-      code: 'import { saidByUser } from "@navie/server/events.ts";',
-      filename: desktop,
-      errors: [{ messageId: 'appUsesApp' }],
-    },
-    {
-      code: 'import { type LiveEvent, type NavieEvent } from "@navie/server/events.ts";',
-      filename: desktop,
-      errors: [{ messageId: 'appUsesApp' }],
-    },
-    {
-      code: 'import { type LiveEvent, saidByUser } from "@navie/server/events.ts";',
-      filename: desktop,
-      errors: [{ messageId: 'appUsesApp' }],
-    },
-    {
-      code: 'export { ledger } from "../../server/setting-ledger.ts";',
-      filename: desktop,
-      errors: [{ messageId: 'appUsesApp' }],
-    },
-    {
-      code: 'const page = await import("@navie/desktop/app/App.tsx");',
-      filename: server,
-      errors: [{ messageId: 'appUsesApp' }],
-    },
-    {
-      code: 'import type { LiveEvent } from "@navie/server/events.ts";',
-      filename: shared,
-      errors: [{ messageId: 'packageUsesApp' }],
-    },
-    {
-      code: 'import { ledger } from "../../../apps/server/setting-ledger.ts";',
-      filename: shared,
-      errors: [{ messageId: 'packageUsesApp' }],
-    },
-  ],
+it.each([
+  ['import { saidByUser } from "@navie/server/events.ts";', desktop, appUsesApp],
+  ['import { type LiveEvent, type NavieEvent } from "@navie/server/events.ts";', desktop, appUsesApp],
+  ['import { type LiveEvent, saidByUser } from "@navie/server/events.ts";', desktop, appUsesApp],
+  ['export { ledger } from "../../server/setting-ledger.ts";', desktop, appUsesApp],
+  ['const page = await import("@navie/desktop/app/App.tsx");', server, appUsesApp],
+  ['import type { LiveEvent } from "@navie/server/events.ts";', shared, packageUsesApp],
+  ['import { ledger } from "../../../apps/server/setting-ledger.ts";', shared, packageUsesApp],
+])('refuses %s in %s', (code, filename, message) => {
+  expect(codeProblems(code, filename)).toEqual([message]);
 });
